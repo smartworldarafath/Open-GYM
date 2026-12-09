@@ -8,6 +8,12 @@
 
 # Open-GYM
 
+<p align="center">
+  <a href="https://github.com/smartworldarafath/Open-GYM/releases"><img src="https://img.shields.io/github/downloads/smartworldarafath/Open-GYM/total?style=for-the-badge&logo=github&color=0ea5e9&label=Downloads" alt="Total Downloads" /></a>
+  <a href="https://hits.sh/github.com/smartworldarafath/Open-GYM/"><img src="https://hits.sh/github.com/smartworldarafath/Open-GYM.svg?style=for-the-badge&label=Visits&color=8b5cf6" alt="Total Visits" /></a>
+  <a href="https://github.com/smartworldarafath/Open-GYM/watchers"><img src="https://img.shields.io/github/watchers/smartworldarafath/Open-GYM?style=for-the-badge&logo=github&color=10b981&label=Watching" alt="Watching" /></a>
+</p>
+
 ### Lift. Log it. Grow.
 **A modern, offline, privacy-first gym & workout companion for Android.**  
 *Tap your muscle on an interactive anatomical map, track your sets, watch your numbers climb.*
@@ -77,13 +83,6 @@
 </div>
 
 ---
-
-
-<p align="center">
-  <a href="https://github.com/smartworldarafath/Open-GYM/releases"><img src="https://img.shields.io/github/downloads/smartworldarafath/Open-GYM/total?style=for-the-badge&logo=github&color=0ea5e9&label=Downloads" alt="Total Downloads" /></a>
-  <a href="https://hits.sh/github.com/smartworldarafath/Open-GYM/"><img src="https://hits.sh/github.com/smartworldarafath/Open-GYM.svg?style=for-the-badge&label=Visits&color=8b5cf6" alt="Total Visits" /></a>
-  <a href="https://github.com/smartworldarafath/Open-GYM/watchers"><img src="https://img.shields.io/github/watchers/smartworldarafath/Open-GYM?style=for-the-badge&logo=github&color=10b981&label=Watching" alt="Watching" /></a>
-</p>
 
 ## Numbers that matter
 
@@ -953,13 +952,11 @@ If you find **Open-GYM** helpful and want to support ongoing development, mainte
 
 <br/>
 
-
 <a href="https://www.supportkori.com/arafathrahman" target="_blank">
   <img src="https://img.shields.io/badge/Support-SupportKori-FF5E5B?style=for-the-badge&logo=buymeacoffee&logoColor=white" alt="SupportKori" />
 </a>
 
 </div>
-
 
 ---
 
