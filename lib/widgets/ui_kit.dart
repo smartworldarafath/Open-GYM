@@ -9,6 +9,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import 'liquid_glass.dart';
 import 'rolling_text.dart';
 import 'svg_icon.dart';
 
@@ -415,45 +416,7 @@ class TinySwitch extends StatelessWidget {
   final bool on;
 
   @override
-  Widget build(BuildContext context) {
-    final gc = context.gc;
-    final still = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: on ? 1 : 0),
-      duration: Duration(milliseconds: still ? 0 : 420),
-      curve: const Cubic(0.34, 1.36, 0.64, 1),
-      builder: (context, v, _) {
-        final p = v.clamp(0.0, 1.0);
-        final stretch = (4 * p * (1 - p)).clamp(0.0, 1.0);
-        final w = 18 + 10 * stretch;
-        final h = 18 - 2.2 * stretch;
-        final track = Color.lerp(gc.bgRaised2, gc.ember, p)!;
-        return Container(
-          width: 44,
-          height: 26,
-          decoration: BoxDecoration(
-            color: track,
-            borderRadius: BorderRadius.circular(100),
-            border: Border.all(color: Color.lerp(gc.border, gc.ember, p)!),
-          ),
-          child: Stack(children: [
-            Positioned(
-              left: 3 + (36 - w) * v,
-              top: (24 - h) / 2,
-              child: Container(
-                width: w,
-                height: h,
-                decoration: BoxDecoration(
-                  color: Color.lerp(gc.textTertiary, gc.onEmber, p),
-                  borderRadius: BorderRadius.circular(h / 2),
-                ),
-              ),
-            ),
-          ]),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => LiquidGlassSwitch(on: on, width: 46, height: 27);
 }
 
 class Pressable extends StatefulWidget {
@@ -497,16 +460,27 @@ class _PressableState extends State<Pressable> {
 }
 
 class GhostButton extends StatelessWidget {
-  const GhostButton({super.key, required this.label, required this.icon, required this.onTap, this.highlight = false});
+  const GhostButton({super.key, required this.label, required this.icon, required this.onTap, this.highlight = false, this.glass = false});
 
   final String label;
   final IconData icon;
   final VoidCallback onTap;
   final bool highlight;
+  final bool glass;
 
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
+    if (glass) {
+      return LiquidGlassButton(
+        label: titleCase(label),
+        iconData: icon,
+        height: 48,
+        tint: highlight ? gc.accentSoft : null,
+        textColor: highlight ? gc.accent : gc.text,
+        onTap: onTap,
+      );
+    }
     return Pressable(
       onTap: onTap,
       child: Container(
@@ -756,7 +730,7 @@ class RoundAction extends StatelessWidget {
     this.label,
     this.size = 36,
     this.filled = false,
-    this.glass = false,
+    this.glass = true,
   });
 
   final Widget child;
@@ -769,56 +743,25 @@ class RoundAction extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    final dark = gc.bg.computeLuminance() < 0.5;
-
-    Widget visual;
     if (glass) {
-      visual = ClipOval(
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-          child: Container(
-            width: size,
-            height: size,
-            decoration: BoxDecoration(
-              color: filled
-                  ? gc.ember.withValues(alpha: dark ? 0.45 : 0.6)
-                  : gc.bgRaised.withValues(alpha: dark ? 0.38 : 0.55),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: Colors.white.withValues(alpha: dark ? 0.22 : 0.50),
-                width: 0.9,
-              ),
-            ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withValues(alpha: dark ? 0.16 : 0.35),
-                    Colors.white.withValues(alpha: 0.0),
-                  ],
-                  stops: const [0, 0.7],
-                ),
-              ),
-              child: Center(child: child),
-            ),
-          ),
-        ),
-      );
-    } else {
-      visual = Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: filled ? gc.ember : gc.bgRaised,
-          shape: BoxShape.circle,
-          border: Border.all(color: filled ? gc.ember : gc.border),
-        ),
-        child: Center(child: child),
+      return LiquidGlassCircleAction(
+        onTap: onTap,
+        size: size,
+        filled: filled,
+        label: label,
+        child: child,
       );
     }
+    final visual = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: filled ? gc.ember : gc.bgRaised,
+        shape: BoxShape.circle,
+        border: Border.all(color: filled ? gc.ember : gc.border),
+      ),
+      child: Center(child: child),
+    );
 
     final button = Pressable(
       onTap: onTap,
@@ -1303,40 +1246,12 @@ class _SegToggleState extends State<SegToggle> with SingleTickerProviderStateMix
   static double _lerp(double a, double b, double t) => a + (b - a) * t;
 
   Widget _wrapContainer(BuildContext context, GymColors gc, Widget inner, {double? width}) {
-    final dark = gc.bg.computeLuminance() < 0.5;
     if (widget.glass) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(100),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: Container(
-            width: width,
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: dark ? Colors.white.withValues(alpha: 0.10) : Colors.white.withValues(alpha: 0.30),
-              borderRadius: BorderRadius.circular(100),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: dark ? 0.25 : 0.60),
-                width: 1.0,
-              ),
-            ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(100),
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withValues(alpha: dark ? 0.22 : 0.45),
-                    Colors.transparent,
-                  ],
-                  stops: const [0, 0.5],
-                ),
-              ),
-              child: inner,
-            ),
-          ),
-        ),
+      return LiquidGlassBox(
+        width: width,
+        radius: 100,
+        padding: const EdgeInsets.all(3),
+        child: inner,
       );
     }
     return Container(
@@ -1707,37 +1622,10 @@ class _LiquidDockSelectorState<T> extends State<LiquidDockSelector<T>>
     );
 
     if (widget.glass) {
-      return ClipRRect(
-        borderRadius: BorderRadius.circular(widget.pillRadius),
-        child: BackdropFilter(
-          filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: Container(
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: dark ? Colors.white.withValues(alpha: 0.10) : Colors.white.withValues(alpha: 0.30),
-              borderRadius: BorderRadius.circular(widget.pillRadius),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: dark ? 0.25 : 0.60),
-                width: 1.0,
-              ),
-            ),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(widget.pillRadius),
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withValues(alpha: dark ? 0.22 : 0.45),
-                    Colors.transparent,
-                  ],
-                  stops: const [0, 0.5],
-                ),
-              ),
-              child: dockInner,
-            ),
-          ),
-        ),
+      return LiquidGlassBox(
+        radius: widget.pillRadius,
+        padding: const EdgeInsets.all(3),
+        child: dockInner,
       );
     }
 

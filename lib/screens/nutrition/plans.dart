@@ -585,9 +585,11 @@ class _PlanEditorState extends State<_PlanEditor> {
               onTap: () => _setItems(fit.draftMealPlan(fromDay: true).items),
             ),
           if (_isNew)
-            _Chip(
+            LiquidGlassPill(
               label: t.planImport,
               icon: PhosphorIconsBold.downloadSimple,
+              height: 36,
+              hPad: 14,
               onTap: () async {
                 _dirty = false;
                 final nav = Navigator.of(context)..pop();
@@ -696,7 +698,12 @@ class _PlanEditorState extends State<_PlanEditor> {
                     ])),
             ),
             const SizedBox(height: 10),
-            PrimaryButton(label: _isNew ? t.planSave : t.save, onTap: _save),
+            LiquidGlassButton(
+              label: titleCase(_isNew ? t.planSave : t.save),
+              prominent: true,
+              height: 52,
+              onTap: _save,
+            ),
           ]),
         ),
       ),

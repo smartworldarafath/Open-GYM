@@ -324,13 +324,12 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
     final sheetOn = _sheetFilters;
     final zoneOn = fit.exZoneFilter != null || fit.exMuscleFilter != null;
     final anyOn = sheetOn > 0 || zoneOn || fit.exFavouritesOnly;
-    Widget pill(String label, bool on, VoidCallback onTap) => Pill(
-          label: label,
-          bg: on ? gc.ember : gc.bgRaised2,
-          fg: on ? gc.onEmber : gc.textSecondary,
+    Widget pill(String label, bool on, VoidCallback onTap) => LiquidGlassPill(
+          label: titleCase(label),
+          selected: on,
           onTap: onTap,
+          height: 32,
           hPad: 14,
-          vPad: 7,
           fontSize: 12.5,
         );
     final pins = fit.shownPins;

@@ -4,12 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag / version (e.g. v1.3.9)'
+        description: 'Release tag / version (e.g. v1.4.0)'
         required: true
-        default: 'v1.3.9'
+        default: 'v1.4.0'
         type: string
       platform:
-        description: 'Platform to build (all, macos, windows, ios, android, linux)'
+        description: 'Platform to build (all, macos, windows, ios, android, wearos, linux)'
         required: false
         default: 'all'
         type: string
@@ -25,8 +25,8 @@ env:
 
 jobs:
   build-android:
-    name: Build Android APKs
-    if: ${{ !inputs.platform || inputs.platform == 'all' || inputs.platform == 'android' }}
+    name: Build Android & Wear OS APKs
+    if: ${{ !inputs.platform || inputs.platform == 'all' || inputs.platform == 'android' || inputs.platform == 'wearos' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -42,6 +42,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.41.9'
           cache: true
 
       - name: Install dependencies
@@ -50,17 +51,23 @@ jobs:
       - name: Build Universal & Split APKs
         run: |
           flutter build apk --release --android-skip-build-dependency-validation
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Open-GYM-universal.apk
           flutter build apk --release --split-per-abi --android-skip-build-dependency-validation
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk build/app/outputs/flutter-apk/Open-GYM-arm64-v8a.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk build/app/outputs/flutter-apk/Open-GYM-armeabi-v7a.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk build/app/outputs/flutter-apk/Open-GYM-x86_64.apk
 
-      - name: Rename & Upload APKs to GitHub Release
+      - name: Build Wear OS APK (arm + arm64)
+        run: |
+          BUILD=$(grep '^version:' pubspec.yaml | sed 's/.*+//')
+          flutter build apk --release --target-platform android-arm,android-arm64 --build-number=$((BUILD * 10 + 9)) --android-skip-build-dependency-validation
+          cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/Open-GYM-WearOS.apk
+
+      - name: Upload APKs to GitHub Release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           cd build/app/outputs/flutter-apk
-          cp app-release.apk Open-GYM-universal.apk
-          cp app-arm64-v8a-release.apk Open-GYM-arm64-v8a.apk
-          cp app-armeabi-v7a-release.apk Open-GYM-armeabi-v7a.apk
-          cp app-x86_64-release.apk Open-GYM-x86_64.apk
           gh release upload "${{ env.TAG_NAME }}" Open-GYM-*.apk --clobber
 
   build-ios:

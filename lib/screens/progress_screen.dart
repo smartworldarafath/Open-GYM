@@ -143,15 +143,22 @@ class ProgressScreen extends StatelessWidget {
           child: Pressable(
             scale: 0.92,
             onTap: onTap,
-            child: Padding(
+            child: Container(
+              height: 40,
               padding: pad,
-              child: Row(mainAxisSize: MainAxisSize.min, children: children),
+              alignment: Alignment.center,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: children,
+              ),
             ),
           ),
         );
     return LiquidGlassBox(
       radius: 100,
       height: 40,
+      alignment: Alignment.center,
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (fit.sessions.isNotEmpty) ...[
           half(sentenceCase(t.historyTitle), fit.goHistory, [

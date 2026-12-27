@@ -14,6 +14,7 @@ import '../theme/app_theme.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/entrance.dart';
 import '../widgets/glass.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/liquid_notch.dart';
 import '../widgets/routine_folder.dart';
 import '../widgets/svg_icon.dart';
@@ -84,6 +85,7 @@ class RoutinesScreen extends StatelessWidget {
           hPad: 10,
           vPad: 5,
           fontSize: 11,
+          glass: true,
         ),
       ]),
       const SizedBox(height: 10),
@@ -168,20 +170,24 @@ class RoutinesScreen extends StatelessWidget {
       ],
     ];
     final acts = <Widget>[
-      PrimaryButton(
-        label: t.newRoutine,
+      LiquidGlassButton(
+        label: titleCase(t.newRoutine),
+        prominent: true,
+        height: 52,
         onTap: () => fit.openRoutine(fit.createRoutine()),
       ),
       const SizedBox(height: 10),
       GhostButton(
         label: t.templates,
         icon: PhosphorIconsRegular.stack,
+        glass: true,
         onTap: () => _openTemplates(context),
       ),
       const SizedBox(height: 10),
       GhostButton(
         label: t.importRoutines,
         icon: PhosphorIconsRegular.downloadSimple,
+        glass: true,
         onTap: () => showPlanImportSheet(context),
       ),
       if (fit.aiOn) ...[
@@ -189,6 +195,7 @@ class RoutinesScreen extends StatelessWidget {
         GhostButton(
           label: t.aiRoutine,
           icon: PhosphorIconsRegular.sparkle,
+          glass: true,
           onTap: fit.goAiPlan,
         ),
       ],

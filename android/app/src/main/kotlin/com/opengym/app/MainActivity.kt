@@ -37,6 +37,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableMaxRefreshRate()
         if (!packageManager.hasSystemFeature(PackageManager.FEATURE_WATCH)) return
         runCatching {
             lifecycle.addObserver(
@@ -467,11 +468,6 @@ class MainActivity : FlutterActivity() {
         if (BackupBridge.onActivityResult(this, requestCode, resultCode, data)) return
         if (StrapBridge.onActivityResult(requestCode, resultCode, data)) return
         super.onActivityResult(requestCode, resultCode, data)
-    }
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        enableMaxRefreshRate()
     }
 
     override fun onResume() {

@@ -389,8 +389,9 @@ class HomeScreen extends StatelessWidget {
         LiquidGlassBox(
           radius: 100,
           interactive: true,
+          alignment: Alignment.center,
           onTap: fit.goProgress,
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -445,12 +446,12 @@ class HomeScreen extends StatelessWidget {
                     style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 0)),
               ),
               if (onMore != null)
-                Container(
+                LiquidGlassPill(
+                  label: t.healthSeeAll,
                   height: 28,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(14)),
-                  child: Text(t.healthSeeAll, style: AppTheme.f(12, weight: FontWeight.w700, color: gc.text)),
+                  hPad: 12,
+                  fontSize: 12,
+                  onTap: onMore,
                 ),
             ],
           ),
@@ -576,7 +577,7 @@ class HomeScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 7),
                   Padding(
-                    padding: EdgeInsets.only(right: isRoutine && rest == null ? 0 : 84),
+                    padding: EdgeInsets.only(right: isRoutine && rest == null ? 0 : 112),
                     child: Row(children: [
                     if (isRoutine && rest == null && fit.showMiniBody) ...[
                       MiniBody(sets: fit.routineMuscleSets(routine), height: 38),

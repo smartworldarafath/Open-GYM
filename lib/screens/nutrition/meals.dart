@@ -8,28 +8,23 @@ class _SearchBar extends StatelessWidget {
     final gc = context.gc;
     return Row(children: [
       Expanded(
-        child: Pressable(
+        child: LiquidGlassBox(
+          radius: 100,
+          height: 52,
+          interactive: true,
           onTap: () => showAddFoodSheet(context, fit.defaultMeal, focus: true),
-          scale: 0.98,
-          child: Container(
-            height: 52,
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            decoration: BoxDecoration(
-              color: gc.bgRaised,
-              borderRadius: BorderRadius.circular(100),
-              border: Border.all(color: gc.border),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          alignment: Alignment.centerLeft,
+          child: Row(children: [
+            Icon(PhosphorIconsBold.magnifyingGlass, size: 17, color: gc.textSecondary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(t.searchFoodsPrompt,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.f(14.5, weight: FontWeight.w600, color: gc.textTertiary)),
             ),
-            child: Row(children: [
-              Icon(PhosphorIconsBold.magnifyingGlass, size: 17, color: gc.textSecondary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(t.searchFoodsPrompt,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTheme.f(14.5, weight: FontWeight.w600, color: gc.textTertiary)),
-              ),
-            ]),
-          ),
+          ]),
         ),
       ),
       const SizedBox(width: 10),

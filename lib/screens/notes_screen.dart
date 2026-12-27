@@ -8,6 +8,7 @@ import '../models/note.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/note_folder.dart';
 import '../widgets/note_kit.dart';
 import '../widgets/ui_kit.dart';
@@ -204,10 +205,10 @@ class NotesScreen extends StatelessWidget {
                 ],
               ),
             ),
-            Pill(
-              label: t.noteAddOnDay,
-              bg: gc.bgRaised,
-              fg: gc.text,
+            LiquidGlassPill(
+              label: titleCase(t.noteAddOnDay),
+              height: 32,
+              hPad: 13,
               fontSize: 12,
               onTap: () => fit.openNoteEditor(exerciseId: fit.noteScope, date: day),
             ),

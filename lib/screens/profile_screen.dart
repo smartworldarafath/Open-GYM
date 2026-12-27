@@ -492,16 +492,12 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
     );
   }
 
-  Widget _seeAll(GymColors gc, VoidCallback onTap) => Pressable(
+  Widget _seeAll(GymColors gc, VoidCallback onTap) => LiquidGlassPill(
+        label: t.healthSeeAll,
+        height: 28,
+        hPad: 12,
+        fontSize: 12,
         onTap: onTap,
-        scale: 0.94,
-        child: Container(
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(color: gc.bgRaised2, borderRadius: BorderRadius.circular(14)),
-          child: Text(t.healthSeeAll, style: AppTheme.f(12, weight: FontWeight.w700, color: gc.text)),
-        ),
       );
 
   Widget _box(GymColors gc, {required String title, String? count, VoidCallback? onMore, required Widget child}) {
@@ -575,9 +571,11 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, i) {
           final (icon, value, label) = cells[i];
-          return Container(
+          return LiquidGlassBox(
+            radius: 100,
+            height: 36,
             padding: const EdgeInsets.symmetric(horizontal: 13),
-            decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(18)),
+            alignment: Alignment.center,
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(icon, size: 15, color: gc.text),
               const SizedBox(width: 7),
@@ -633,19 +631,15 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
                 if (shots.isEmpty)
                   Positioned.fill(
                     child: Center(
-                      child: Container(
-                        height: 36,
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        decoration: BoxDecoration(
-                          color: gc.text,
-                          borderRadius: BorderRadius.circular(18),
-                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 18)],
+                      child: SizedBox(
+                        width: 158,
+                        child: LiquidGlassButton(
+                          label: t.addPhoto,
+                          iconData: PhosphorIconsRegular.camera,
+                          prominent: true,
+                          height: 40,
+                          onTap: _snapshot,
                         ),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(PhosphorIconsRegular.camera, size: 16, color: gc.bg),
-                          const SizedBox(width: 7),
-                          Text(t.addPhoto, style: AppTheme.f(13, weight: FontWeight.w800, color: gc.bg)),
-                        ]),
                       ),
                     ),
                   ),
@@ -917,18 +911,18 @@ class _ProfileHeader extends SliverPersistentHeaderDelegate {
   }
 
   Widget _editPill() {
-    return Pressable(
+    return LiquidGlassBox(
+      radius: 100,
+      height: 34,
+      interactive: true,
       onTap: onEdit,
-      scale: 0.94,
-      child: LiquidGlassBox(
-        radius: 100,
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 6),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(PhosphorIconsRegular.pencilSimple, size: 12.5, color: gc.textSecondary),
-          const SizedBox(width: 5),
-          Text(t.editProfile, style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.textSecondary)),
-        ]),
-      ),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 13),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(PhosphorIconsRegular.pencilSimple, size: 12.5, color: gc.textSecondary),
+        const SizedBox(width: 5),
+        Text(t.editProfile, style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.textSecondary)),
+      ]),
     );
   }
 

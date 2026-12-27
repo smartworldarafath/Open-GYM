@@ -16,6 +16,7 @@ import 'exercise_preview.dart';
 import 'dialogs.dart';
 import 'file_thumb.dart';
 import 'glass.dart';
+import 'liquid_glass.dart';
 import 'note_folder.dart';
 import 'ui_kit.dart';
 import 'local_image.dart';
@@ -118,25 +119,52 @@ class NoteCalendar extends StatelessWidget {
     );
   }
 
-  Widget _arrow(GymColors gc, IconData icon, String label, VoidCallback onTap) => Semantics(
-        button: true,
+  Widget _arrow(GymColors gc, IconData icon, String label, VoidCallback onTap) =>
+      LiquidGlassCircleAction(
         label: label,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(color: gc.bgRaised2, shape: BoxShape.circle),
-            child: Icon(icon, size: 13, color: gc.text),
-          ),
-        ),
+        onTap: onTap,
+        size: 34,
+        child: Icon(icon, size: 13, color: gc.text),
       );
 
   Widget _cell(GymColors gc, DateTime day, DateTime today) {
     final kinds = kindsOn(day);
     final isToday = day.year == today.year && day.month == today.month && day.day == today.day;
     final on = day == DateTime(selected.year, selected.month, selected.day);
+
+    final inner = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text('${day.day}',
+            style: AppTheme.f(13.5,
+                weight: isToday || on ? FontWeight.w700 : FontWeight.w500,
+                color: on
+                    ? gc.text
+                    : isToday
+                        ? gc.ember
+                        : gc.textSecondary)),
+        const SizedBox(height: 4),
+        SizedBox(
+          height: 5,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (final k in kinds.take(3)) ...[
+                if (k != kinds.first) const SizedBox(width: 3),
+                Container(
+                  width: 5,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: noteKindColor(gc, k),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
 
     return Semantics(
       button: true,
@@ -146,47 +174,17 @@ class NoteCalendar extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: () => onPick(day),
         onLongPress: () => onHold(day),
-        child: Container(
-          height: 46,
-          margin: const EdgeInsets.all(1.5),
-          decoration: BoxDecoration(
-            color: on ? gc.emberSoft : Colors.transparent,
-            borderRadius: BorderRadius.circular(13),
-            border: Border.all(color: on ? gc.ember : Colors.transparent),
-          ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text('${day.day}',
-                  style: AppTheme.f(13.5,
-                      weight: isToday || on ? FontWeight.w700 : FontWeight.w500,
-                      color: on
-                          ? gc.text
-                          : isToday
-                              ? gc.ember
-                              : gc.textSecondary)),
-              const SizedBox(height: 4),
-              SizedBox(
-                height: 5,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    for (final k in kinds.take(3)) ...[
-                      if (k != kinds.first) const SizedBox(width: 3),
-                      Container(
-                        width: 5,
-                        height: 5,
-                        decoration: BoxDecoration(
-                          color: noteKindColor(gc, k),
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
+        child: Padding(
+          padding: const EdgeInsets.all(1.5),
+          child: on
+              ? LiquidGlassBox(
+                  height: 43,
+                  radius: 13,
+                  tint: gc.emberSoft.withValues(alpha: 0.24),
+                  alignment: Alignment.center,
+                  child: inner,
+                )
+              : SizedBox(height: 43, child: inner),
         ),
       ),
     );
