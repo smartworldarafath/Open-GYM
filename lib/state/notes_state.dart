@@ -10,8 +10,8 @@ mixin NotesState on FitCore, LibraryState {
   DateTime noteDraftDate = DateTime.now();
   NoteKind noteDraftKind = NoteKind.note;
   bool notesAllView = false;
-  DateTime noteMonth = DateTime(DateTime.now().year, DateTime.now().month);
-  DateTime noteDay = _dayKey(DateTime.now());
+  DateTime noteMonth = DateTime(todayDate().year, todayDate().month);
+  DateTime noteDay = todayDate();
   int _noteSeq = 0;
 
   int _noteRank(GymNote n) => n.date.millisecondsSinceEpoch;
@@ -222,7 +222,7 @@ mixin NotesState on FitCore, LibraryState {
 
   List<GymNote> workoutNotesFor(String exerciseId) {
     if (exerciseId.isEmpty) return const [];
-    final today = _dayKey(DateTime.now());
+    final today = todayDate();
     final mine = notesFor(exerciseId);
     DateTime? lastDone;
     for (final s in sessions) {
@@ -252,7 +252,7 @@ mixin NotesState on FitCore, LibraryState {
     noteFolderScope = '';
     noteFilter = null;
     notesAllView = all;
-    noteDay = _dayKey(DateTime.now());
+    noteDay = todayDate();
     noteMonth = DateTime(noteDay.year, noteDay.month);
     pushRoute('notes');
   }
@@ -275,11 +275,13 @@ mixin NotesState on FitCore, LibraryState {
     final existing = noteById(id);
     editingNoteId = existing?.id;
     noteDraftExercise = existing?.exerciseId ?? exerciseId;
-    noteDraftDate = existing?.date ?? _dayKey(date ?? DateTime.now());
+    noteDraftDate = existing?.date ?? _dayKey(date ?? todayDate());
     noteDraftKind = existing?.kind ?? kind ?? NoteKind.note;
     noteDraftFolder = existing?.folder ?? noteFolderScope;
     pushRoute('note-edit');
   }
+
+  bool Function()? noteUnsaved;
 
   void closeNoteEditor() {
     editingNoteId = null;

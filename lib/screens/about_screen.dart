@@ -16,8 +16,8 @@ import '../widgets/liquid_glass.dart';
 import '../widgets/ui_kit.dart';
 import 'update_screen.dart';
 
-const _kVersion = '1.3.9';
-const kAppVersion = '1.3.9';
+const _kVersion = '1.4.0';
+const kAppVersion = '1.4.0';
 const _kAuthor = 'Arafath';
 const _kAuthorUrl = 'https://github.com/smartworldarafath';
 const _kRepoUrl = 'https://github.com/smartworldarafath/Open-GYM';
@@ -47,8 +47,6 @@ class AboutScreen extends StatelessWidget {
             ScreenHeader(
               title: t.about,
               onBack: fit.backFromAbout,
-              titleSize: 18,
-              titleSpacing: 1,
             ),
             const SizedBox(height: 18),
             ..._content(context, gc),
@@ -60,34 +58,55 @@ class AboutScreen extends StatelessWidget {
   }
 
   List<Widget> _content(BuildContext context, GymColors gc) => [
-            _hero(context, gc),
-            const SizedBox(height: 20),
-            _group(gc, [
-              (PhosphorIconsRegular.gift, t.freeForever, t.freeForeverWhy),
-              kIsWeb
-                  ? (PhosphorIconsRegular.hardDrives, t.webOwnServer, t.webOwnServerWhy)
-                  : (PhosphorIconsRegular.wifiSlash, t.fullyOffline, t.fullyOfflineWhy),
-              (PhosphorIconsRegular.export, t.yoursToTake, t.yoursToTakeWhy),
-            ]),
-            const SizedBox(height: 18),
-            _sectionLabel(gc, t.whatsInside),
-            const SizedBox(height: 8),
-            _group(gc, [
-              (PhosphorIconsRegular.barbell, t.exercisesInside(kExercises.length),
-                  t.exercisesInsideWhy),
-              (PhosphorIconsRegular.calculator, t.calculatorsInside, t.calculatorsInsideWhy),
-              (PhosphorIconsRegular.chartLineUp, t.mathInside, t.mathInsideWhy),
-            ]),
-            const SizedBox(height: 22),
-            Text(t.aboutBlurb,
-                textAlign: TextAlign.center,
-                style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textTertiary, height: 1.6)),
-            const SizedBox(height: 20),
-            _credits(context, gc),
-          ];
+        _hero(context, gc),
+        const SizedBox(height: 12),
+        for (final (icon, title, why) in [
+          (PhosphorIconsRegular.gift, t.freeForever, t.freeForeverWhy),
+          kIsWeb
+              ? (PhosphorIconsRegular.hardDrives, t.webOwnServer, t.webOwnServerWhy)
+              : (PhosphorIconsRegular.wifiSlash, t.fullyOffline, t.fullyOfflineWhy),
+          (PhosphorIconsRegular.export, t.yoursToTake, t.yoursToTakeWhy),
+        ]) ...[
+          _promise(gc, icon, title, why),
+          const SizedBox(height: 10),
+        ],
+        const SizedBox(height: 12),
+        _sectionLabel(gc, t.whatsInside),
+        const SizedBox(height: 10),
+        IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(
+                child: _inside(gc, PhosphorIconsRegular.barbell, t.exercisesInside(kExercises.length),
+                    t.exercisesInsideWhy)),
+            const SizedBox(width: 10),
+            Expanded(child: _inside(gc, PhosphorIconsRegular.calculator, t.aboutToolsTitle, t.aboutToolsWhy)),
+          ]),
+        ),
+        const SizedBox(height: 10),
+        _promise(gc, PhosphorIconsRegular.chartLineUp, t.mathInside, t.mathInsideWhy),
+        const SizedBox(height: 26),
+        _sectionLabel(gc, t.aboutContact),
+        const SizedBox(height: 10),
+        _link(gc, PhosphorIconsFill.heart, t.madeWithLoveBy, _kAuthor, () => _open(_kAuthorUrl), tint: gc.accent),
+        const SizedBox(height: 10),
+        _link(gc, PhosphorIconsRegular.githubLogo, t.sourceCode, 'smartworldarafath/Open-GYM', () => _open(_kRepoUrl)),
+        const SizedBox(height: 10),
+        _link(gc, PhosphorIconsRegular.coffee, t.buyCoffee, 'Support Open-GYM', () => showDonationSheet(context)),
+      ];
 
-  Widget _sectionLabel(GymColors gc, String label) => Text(label.toUpperCase(),
-      style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4));
+  Widget _sectionLabel(GymColors gc, String label) => Padding(
+        padding: const EdgeInsetsDirectional.only(start: 4),
+        child: Text(label.toUpperCase(),
+            style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
+      );
+
+  Widget _circle(GymColors gc, IconData icon, {Color? tint, double size = 40}) => Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+            color: (tint ?? gc.text).withValues(alpha: tint == null ? 0.09 : 0.16), shape: BoxShape.circle),
+        child: Icon(icon, size: size * 0.48, color: tint ?? gc.text),
+      );
 
   Widget _hero(BuildContext context, GymColors gc) {
     final dark = gc.bg.computeLuminance() < 0.5;
@@ -207,128 +226,85 @@ class AboutScreen extends StatelessWidget {
     );
   }
 
-  Widget _group(GymColors gc, List<(IconData, String, String)> rows) {
+  Widget _promise(GymColors gc, IconData icon, String title, String why) {
     return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: gc.bgRaised,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Column(
+      padding: const EdgeInsets.fromLTRB(12, 14, 16, 14),
+      decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
+      child: Row(
         children: [
-          for (int i = 0; i < rows.length; i++)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-              decoration: BoxDecoration(
-                border: i < rows.length - 1
-                    ? Border(bottom: BorderSide(color: gc.border.withValues(alpha: 0.6)))
-                    : null,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 1, right: 14),
-                    child: SizedBox(
-                      width: 22,
-                      child: Icon(rows[i].$1, size: 19, color: gc.textSecondary),
-                    ),
-                  ),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(rows[i].$2, style: AppTheme.f(14.5, weight: FontWeight.w600, color: gc.text)),
-                        const SizedBox(height: 3),
-                        Text(rows[i].$3,
-                            style: AppTheme.f(12.5,
-                                weight: FontWeight.w500, color: gc.textSecondary, height: 1.4)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+          _circle(gc, icon),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: AppTheme.f(15, weight: FontWeight.w700, color: gc.text)),
+                const SizedBox(height: 3),
+                Text(why, style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.4)),
+              ],
             ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _credits(BuildContext context, GymColors gc) {
-    final rows = <(IconData, String, String, VoidCallback, Color?)>[
-      (
-        PhosphorIconsFill.heart,
-        'MADE BY',
-        _kAuthor,
-        () => _open(_kAuthorUrl),
-        gc.accent,
-      ),
-      (
-        PhosphorIconsRegular.githubLogo,
-        t.sourceCode,
-        'smartworldarafath/Open-GYM',
-        () => _open(_kRepoUrl),
-        null,
-      ),
-      (
-        PhosphorIconsRegular.coffee,
-        t.buyCoffee,
-        'Support Open-GYM',
-        () => showDonationSheet(context),
-        null,
-      ),
-    ];
+  Widget _inside(GymColors gc, IconData icon, String title, String why) {
     return Container(
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: gc.bgRaised,
-        borderRadius: BorderRadius.circular(20),
-      ),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (int i = 0; i < rows.length; i++)
-            Semantics(
-              button: true,
-              link: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: rows[i].$4,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  decoration: BoxDecoration(
-                    border: i < rows.length - 1
-                        ? Border(bottom: BorderSide(color: gc.border.withValues(alpha: 0.6)))
-                        : null,
-                  ),
-                  child: Row(
-                    children: [
-                      Padding(
-                        padding: const EdgeInsetsDirectional.only(end: 14),
-                        child: SizedBox(
-                          width: 22,
-                          child: Icon(rows[i].$1, size: 19, color: rows[i].$5 ?? gc.textSecondary),
-                        ),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(rows[i].$2.toUpperCase(),
-                                style: AppTheme.f(10,
-                                    weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.3)),
-                            const SizedBox(height: 4),
-                            Text(rows[i].$3,
-                                style: AppTheme.f(15.5, weight: FontWeight.w700, color: gc.text)),
-                          ],
-                        ),
-                      ),
-                      Icon(PhosphorIconsRegular.arrowUpRight, size: 15, color: gc.textTertiary),
-                    ],
-                  ),
+          _circle(gc, icon, size: 36),
+          const SizedBox(height: 12),
+          Text(title, style: AppTheme.f(15, weight: FontWeight.w700, color: gc.text, height: 1.25)),
+          const SizedBox(height: 4),
+          Text(why, style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.4)),
+        ],
+      ),
+    );
+  }
+
+  Widget _link(GymColors gc, IconData icon, String label, String value, VoidCallback onTap, {Color? tint}) {
+    return Semantics(
+      button: true,
+      link: true,
+      child: Pressable(
+        onTap: onTap,
+        scale: 0.975,
+        child: Container(
+          height: 68,
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 16, 0),
+          decoration: BoxDecoration(
+            color: gc.bgRaised,
+            borderRadius: BorderRadius.circular(22),
+          ),
+          child: Row(
+            children: [
+              _circle(gc, icon, tint: tint),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.f(10, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.3)),
+                    const SizedBox(height: 3),
+                    Text(value,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.f(15.5, weight: FontWeight.w700, color: gc.text)),
+                  ],
                 ),
               ),
-            ),
-        ],
+              Icon(PhosphorIconsRegular.arrowUpRight, size: 15, color: gc.textTertiary),
+            ],
+          ),
+        ),
       ),
     );
   }

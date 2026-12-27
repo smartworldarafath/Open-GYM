@@ -17,11 +17,13 @@ class SheetPage extends StatefulWidget {
     this.children = const [],
     this.slivers,
     this.eyebrow,
+    this.badge,
     this.actions = const [],
   });
 
   final String title;
   final String? eyebrow;
+  final Widget? badge;
   final List<Widget> actions;
   final VoidCallback onBack;
   final List<Widget> children;
@@ -112,8 +114,21 @@ class _SheetPageState extends State<SheetPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (eyebrow != null) ...[
-                      Text(eyebrow.toUpperCase(),
-                          style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
+                      SizedBox(
+                        height: 15,
+                        child: Row(children: [
+                          Flexible(
+                            child: Text(eyebrow.toUpperCase(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
+                          ),
+                          if (widget.badge case final badge?) ...[
+                            const SizedBox(width: 8),
+                            badge,
+                          ],
+                        ]),
+                      ),
                       const SizedBox(height: 10),
                     ],
                     Text(widget.title, maxLines: 2, style: _titleStyle(gc, size)),
@@ -241,9 +256,9 @@ class _SheetPageState extends State<SheetPage> {
                       child: RoundBtn(icon: Ic.chevronLeft, onTap: widget.onBack),
                     ),
                     Positioned(
-                      left: _side + _backSize + 14,
+                      left: _side + 48,
                       right: _side + widget.actions.length * 44,
-                      top: pad.top + _backTop,
+                      top: pad.top + _backTop - 2,
                       height: _backSize,
                       child: IgnorePointer(
                         child: Opacity(
@@ -264,7 +279,8 @@ class _SheetPageState extends State<SheetPage> {
                     if (widget.actions.isNotEmpty)
                       Positioned(
                         right: _side,
-                        top: pad.top + _backTop + 2,
+                        top: pad.top + _backTop - 2,
+                        height: _backSize,
                         child: Row(children: [
                           for (var i = 0; i < widget.actions.length; i++) ...[
                             if (i > 0) const SizedBox(width: 8),

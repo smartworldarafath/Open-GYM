@@ -31,7 +31,6 @@ class RoutinesScreen extends StatelessWidget {
       ScreenHeader(
         title: t.routines,
         onBack: fit.backFromRoutines,
-        titleSize: 22,
         actions: [
           Semantics(
             button: true,
@@ -65,7 +64,7 @@ class RoutinesScreen extends StatelessWidget {
               child: child,
             ),
             layoutBuilder: (current, previous) =>
-                Stack(alignment: Alignment.centerLeft, children: [...previous, ?current]),
+                Stack(alignment: AlignmentDirectional.centerStart, children: [...previous, ?current]),
             child: Padding(
               key: ValueKey(fit.rotation),
               padding: const EdgeInsetsDirectional.only(start: 4),
@@ -185,13 +184,14 @@ class RoutinesScreen extends StatelessWidget {
         icon: PhosphorIconsRegular.downloadSimple,
         onTap: () => showPlanImportSheet(context),
       ),
-      const SizedBox(height: 10),
-      GhostButton(
-        label: t.aiRoutine,
-        icon: PhosphorIconsRegular.sparkle,
-        onTap: fit.goAiPlan,
-      ),
-      const SizedBox(height: 30),
+      if (fit.aiOn) ...[
+        const SizedBox(height: 10),
+        GhostButton(
+          label: t.aiRoutine,
+          icon: PhosphorIconsRegular.sparkle,
+          onTap: fit.goAiPlan,
+        ),
+      ],
       const SizedBox(height: 30),
       const CircuitSection(),
     ];
@@ -258,7 +258,7 @@ class RoutinesScreen extends StatelessWidget {
         padding: sheetPad(sheet),
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.85),
         decoration: sheetDecoration(gc),
-        child: SingleChildScrollView(
+        child: SheetScroll(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -463,7 +463,7 @@ class RoutinesScreen extends StatelessWidget {
         padding: sheetPad(sheet),
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.85),
         decoration: sheetDecoration(gc),
-        child: SingleChildScrollView(
+        child: SheetScroll(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -524,7 +524,7 @@ class RoutinesScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            Icon(PhosphorIconsRegular.plus, size: 16, color: gc.textSecondary),
+            const AddMark(),
           ],
         ),
       ),
@@ -592,8 +592,8 @@ class RoutinesScreen extends StatelessWidget {
                 if (RoutinesState.isRestStep(list[i]))
                   _rotationRestRow(context, gc, list[i], i, i == step)
                 else
-                  _rotationRow(context, gc, fit.routineById(list[i])!, i, i == step,
-                      routines.indexWhere((r) => r.id == list[i])),
+                  _rotationRow(context, gc, list[i], fit.rotationStepRoutine(list[i])!, i, i == step,
+                      routines.indexWhere((r) => r.id == RoutinesState.routineOfStep(list[i]))),
             ],
           ),
           _rotationAddRow(gc, PhosphorIconsBold.plus, t.rotationAdd, () => _pickRotation(context)),
@@ -603,7 +603,7 @@ class RoutinesScreen extends StatelessWidget {
               fit.addRotationRest();
             }),
           if (list.length > 1) ...[
-            Divider(height: 1, thickness: 1, indent: 12, endIndent: 12, color: gc.border),
+            Divider(height: 1, thickness: 1, indent: 12, endIndent: 12, color: gc.border.withValues(alpha: 0.6)),
             Row(children: [
               Expanded(child: _rotationAction(gc, PhosphorIconsRegular.skipForward, t.rotationSkip, fit.skipRotation)),
               Container(width: 1, height: 18, color: gc.border),
@@ -771,11 +771,11 @@ class RoutinesScreen extends StatelessWidget {
         ),
       );
 
-  Widget _rotationRow(BuildContext context, GymColors gc, Routine r, int i, bool isNext, int order) {
+  Widget _rotationRow(BuildContext context, GymColors gc, String stepId, Routine r, int i, bool isNext, int order) {
     final letter = String.fromCharCode(65 + order % 26);
     final done = i < fit.rotationStep;
     return Container(
-      key: ValueKey('rot-${r.id}'),
+      key: ValueKey('rot-$stepId'),
       margin: const EdgeInsets.symmetric(vertical: 2),
       decoration: BoxDecoration(
         color: isNext ? gc.emberSoft : gc.bgRaised,
@@ -785,7 +785,7 @@ class RoutinesScreen extends StatelessWidget {
         Expanded(
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => _rotationMenu(context, r, isNext),
+            onTap: () => _rotationMenu(context, stepId, r, isNext),
             child: Padding(
               padding: const EdgeInsets.fromLTRB(10, 10, 4, 10),
               child: Row(children: [
@@ -849,7 +849,7 @@ class RoutinesScreen extends StatelessWidget {
     );
   }
 
-  void _rotationMenu(BuildContext context, Routine r, bool isNext) {
+  void _rotationMenu(BuildContext context, String stepId, Routine r, bool isNext) {
     final gc = context.gc;
     showAppSheet<void>(
       context: context,
@@ -869,7 +869,7 @@ class RoutinesScreen extends StatelessWidget {
               if (!isNext)
                 OptionItem(t.rotationMakeNext, icon: PhosphorIconsRegular.flagPennant, onTap: () {
                   Navigator.pop(sheet);
-                  fit.setRotationNext(r.id);
+                  fit.setRotationNext(stepId);
                 }),
               if (r.exerciseIds.isNotEmpty)
                 OptionItem(titleCase(t.startWorkout), icon: PhosphorIconsRegular.play, onTap: () {
@@ -880,9 +880,13 @@ class RoutinesScreen extends StatelessWidget {
                 Navigator.pop(sheet);
                 fit.openRoutine(r.id);
               }),
+              OptionItem(t.routineAddAgain, icon: PhosphorIconsRegular.copySimple, onTap: () {
+                Navigator.pop(sheet);
+                fit.repeatRotationStep(stepId);
+              }),
               OptionItem(t.rotationRemove, icon: PhosphorIconsRegular.minusCircle, danger: true, onTap: () {
                 Navigator.pop(sheet);
-                fit.toggleRotationRoutine(r.id);
+                fit.removeRotationStep(stepId);
               }),
             ]),
           ],
@@ -926,10 +930,10 @@ class RoutinesScreen extends StatelessWidget {
                     for (final r in routines)
                       OptionItem(
                         fit.routineTitle(r),
-                        detail: fit.rotationIds.contains(r.id)
+                        detail: fit.inRotation(r.id)
                             ? String.fromCharCode(65 + fit.rotationRoutines.indexOf(r) % 26)
                             : (r.group.isEmpty ? null : r.group),
-                        selected: fit.rotationIds.contains(r.id),
+                        selected: fit.inRotation(r.id),
                         onTap: () => fit.toggleRotationRoutine(r.id),
                       ),
                   ],
@@ -948,7 +952,7 @@ class RoutinesScreen extends StatelessWidget {
     final weekday = fit.weekdayAt(i);
     final day = fit.dateForWeekday(i);
     final assigned = fit.routinesOn(day);
-    final isToday = DateTime.now().weekday == weekday;
+    final isToday = todayDate().weekday == weekday;
     final moved = fit.movedOn(day);
     return Pressable(
       scale: 0.98,
@@ -968,7 +972,7 @@ class RoutinesScreen extends StatelessWidget {
             ],
             Expanded(
               child: Text(assigned.isEmpty ? t.restDayShort : assigned.map(fit.routineTitle).join(' + '),
-                  textAlign: TextAlign.right,
+                  textAlign: TextAlign.end,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTheme.f(14, weight: FontWeight.w500, color: assigned.isNotEmpty ? gc.text : gc.textTertiary)),
@@ -991,7 +995,7 @@ class RoutinesScreen extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: fit.toggleArchivedRoutines,
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 8, left: 4, top: 4),
+          padding: const EdgeInsetsDirectional.only(bottom: 8, start: 4, top: 4),
           child: Row(
             children: [
               Icon(PhosphorIconsRegular.archive, size: 15, color: gc.textTertiary),
@@ -1095,19 +1099,12 @@ class RoutinesScreen extends StatelessWidget {
   }
 
   void _groupMenu(BuildContext context, String name, int count) {
-    final gc = context.gc;
     showAppSheet<void>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (sheet) => Container(
-        padding: sheetPad(sheet),
-        decoration: sheetDecoration(gc),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+      builder: (sheet) => AppSheet(
           children: [
-            const SheetHandle(),
-            const SizedBox(height: 16),
             SheetTitle(name, subtitle: t.routineCount(count)),
             const SizedBox(height: 14),
             OptionGroup([
@@ -1148,7 +1145,6 @@ class RoutinesScreen extends StatelessWidget {
               }),
             ]),
           ],
-        ),
       ),
     );
   }
@@ -1165,7 +1161,7 @@ class RoutinesScreen extends StatelessWidget {
                 if (k > 0) const SizedBox(width: 12),
                 Expanded(
                   child: i + k < list.length
-                      ? RoutineFolder(routine: list[i + k], onMenu: () => showRoutineMenu(context, list[i + k]))
+                      ? RoutineFolder(routine: list[i + k], showGroup: false, onMenu: () => showRoutineMenu(context, list[i + k]))
                       : const SizedBox.shrink(),
                 ),
               ],
@@ -1297,8 +1293,8 @@ void showTodayPlanMenu(BuildContext context, Routine r) {
 
 void showMoveDaySheet(BuildContext context, Routine r) {
   final gc = context.gc;
-  final today = DateTime.now();
-  final days = [for (var i = 1; i <= 7; i++) DateTime(today.year, today.month, today.day + i)];
+  final today = todayDate();
+  final days = [for (var i = 1; i <= 7; i++) shiftDays(today, i)];
   showAppSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -1356,16 +1352,10 @@ void showRoutineMenu(BuildContext context, Routine r) {
   final gc = context.gc;
   showAppSheet<void>(
     context: context,
+    isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    builder: (sheet) => Container(
-      padding: sheetPad(sheet),
-      decoration: sheetDecoration(gc),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    builder: (sheet) => AppSheet(
         children: [
-          const SheetHandle(),
-          const SizedBox(height: 16),
           SheetTitle(fit.routineTitle(r), subtitle: t.exerciseCount(r.exerciseIds.length)),
           const SizedBox(height: 14),
           OptionGroup([
@@ -1424,7 +1414,6 @@ void showRoutineMenu(BuildContext context, Routine r) {
             }),
           ]),
         ],
-      ),
     ),
   );
 }

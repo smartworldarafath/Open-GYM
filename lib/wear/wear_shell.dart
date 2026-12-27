@@ -9,6 +9,7 @@ import '../catalog/program_templates.dart';
 import '../l10n/l10n.dart';
 import '../models/live_session.dart';
 import '../models/workout.dart';
+import '../services/heart_rate.dart';
 import '../services/screen_awake.dart';
 import '../services/watch_link.dart';
 import '../state/fit_state.dart';
@@ -17,12 +18,15 @@ import '../theme/app_theme.dart';
 import '../widgets/timer_panel.dart';
 import '../widgets/ui_kit.dart' show sentenceCase;
 import 'wear_sync.dart';
+import 'wear_weight_picker.dart';
 
 class WearRotary {
   WearRotary._();
 
   static const _channel = MethodChannel('gymmane/rotary');
-  static final List<ScrollController> _stack = [];
+  static const _notch = 64.0;
+  static final List<(ScrollController, double?)> _stack = [];
+  static double _turned = 0;
   static VoidCallback? onTurn;
 
   static void init() {
@@ -34,15 +38,30 @@ class WearRotary {
 
   static void turn(double delta) {
     onTurn?.call();
-    final c = _stack.isEmpty ? null : _stack.last;
-    if (c == null || !c.hasClients) return;
+    if (_stack.isEmpty) return;
+    final (c, item) = _stack.last;
+    if (!c.hasClients) return;
     final p = c.position;
-    c.jumpTo((p.pixels + delta).clamp(p.minScrollExtent, p.maxScrollExtent));
+    var to = p.pixels + delta;
+    if (item != null) {
+      _turned += delta / (_notch * WidgetsBinding.instance.platformDispatcher.views.first.devicePixelRatio);
+      final steps = _turned.round();
+      if (steps == 0) return;
+      _turned -= steps;
+      to = ((p.pixels / item).round() + steps) * item;
+    }
+    c.jumpTo(to.clamp(p.minScrollExtent, p.maxScrollExtent));
   }
 
-  static void attach(ScrollController c) => _stack.add(c);
+  static void attach(ScrollController c, {double? item}) {
+    _turned = 0;
+    _stack.add((c, item));
+  }
 
-  static void detach(ScrollController c) => _stack.remove(c);
+  static void detach(ScrollController c) {
+    _turned = 0;
+    _stack.removeWhere((e) => identical(e.$1, c));
+  }
 }
 
 String _cap(String s) {
@@ -64,6 +83,7 @@ class _WearShellState extends State<WearShell> with WidgetsBindingObserver {
 
   Timer? _idle;
   bool _dim = false;
+  bool _ambient = false;
   int _restTick = 0;
 
   @override
@@ -72,6 +92,7 @@ class _WearShellState extends State<WearShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     WearRotary.init();
     WearRotary.onTurn = _wake;
+    ScreenAwake.onAmbient(_setAmbient);
     fit.refreshAlarmPermission();
     fit.addListener(_onFit);
     _restTick = fit.restDoneTick;
@@ -106,6 +127,7 @@ class _WearShellState extends State<WearShell> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     WearRotary.onTurn = null;
+    ScreenAwake.onAmbient(null);
     fit.removeListener(_onFit);
     _idle?.cancel();
     ScreenAwake.dim(false);
@@ -139,6 +161,12 @@ class _WearShellState extends State<WearShell> with WidgetsBindingObserver {
     _idle = Timer(idleAfter, () {
       if (mounted && _canDim) _setDim(true);
     });
+  }
+
+  void _setAmbient(bool on) {
+    if (!mounted || _ambient == on) return;
+    setState(() => _ambient = on);
+    if (!on) _wake();
   }
 
   void _setDim(bool on) {
@@ -185,7 +213,7 @@ class _WearShellState extends State<WearShell> with WidgetsBindingObserver {
         return PopScope(
           canPop: false,
           onPopInvokedWithResult: (didPop, _) {
-            if (_dim) {
+            if (_dim || _ambient) {
               _wake();
               return;
             }
@@ -208,14 +236,14 @@ class _WearShellState extends State<WearShell> with WidgetsBindingObserver {
                     child: IgnorePointer(
                       child: AnimatedSwitcher(
                         duration: const Duration(milliseconds: 260),
-                        child: fit.route == 'session' && !_dim && _edgeValue() != null
+                        child: fit.route == 'session' && !_dim && !_ambient && _edgeValue() != null
                             ? _EdgeRing(key: const ValueKey('edge'), value: _edgeValue()!)
                             : const SizedBox.shrink(),
                       ),
                     ),
                   ),
                   const Positioned(top: 0, left: 0, right: 0, child: WearClock()),
-                  if (_dim) Positioned.fill(child: WearDim(onWake: _wake)),
+                  if (_dim || _ambient) Positioned.fill(child: WearDim(onWake: _wake)),
                 ],
               ),
             ),
@@ -567,6 +595,124 @@ class _RingPainter extends CustomPainter {
   bool shouldRepaint(_RingPainter old) => old.pct != pct || old.track != track || old.fill != fill;
 }
 
+class _WearBpm extends StatelessWidget {
+  const _WearBpm();
+
+  @override
+  Widget build(BuildContext context) {
+    final gc = context.gc;
+    return ValueListenableBuilder<int?>(
+      valueListenable: HeartRate.instance.bpm,
+      builder: (context, bpm, _) => AnimatedSize(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        child: bpm == null
+            ? const SizedBox.shrink()
+            : Row(mainAxisSize: MainAxisSize.min, children: [
+                const SizedBox(width: 8),
+                Icon(PhosphorIconsFill.heart, size: 10, color: gc.textTertiary),
+                const SizedBox(width: 3),
+                Text('$bpm',
+                    style: AppTheme.f(12, weight: FontWeight.w700, color: gc.textSecondary)
+                        .copyWith(fontFeatures: const [FontFeature.tabularFigures()])),
+              ]),
+      ),
+    );
+  }
+}
+
+class _WearHoldAction extends StatefulWidget {
+  const _WearHoldAction({required this.label, required this.hint, required this.onDone});
+
+  final String label;
+  final String hint;
+  final VoidCallback onDone;
+
+  @override
+  State<_WearHoldAction> createState() => _WearHoldActionState();
+}
+
+class _WearHoldActionState extends State<_WearHoldAction> with SingleTickerProviderStateMixin {
+  late final AnimationController _hold = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 800),
+    reverseDuration: const Duration(milliseconds: 220),
+  )..addStatusListener((s) {
+      if (s != AnimationStatus.completed) return;
+      HapticFeedback.mediumImpact();
+      widget.onDone();
+    });
+  bool _hinted = false;
+
+  void _down() {
+    HapticFeedback.selectionClick();
+    _hold.forward();
+  }
+
+  void _up() {
+    if (_hold.isCompleted) return;
+    if (_hold.value < 0.5 && !_hinted) setState(() => _hinted = true);
+    _hold.reverse();
+  }
+
+  @override
+  void dispose() {
+    _hold.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gc = context.gc;
+    return Semantics(
+      button: true,
+      label: widget.label,
+      hint: widget.hint,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => _down(),
+        onTapUp: (_) => _up(),
+        onTapCancel: _up,
+        child: AnimatedBuilder(
+          animation: _hold,
+          builder: (context, _) {
+            final v = Curves.easeOut.transform(_hold.value);
+            return SizedBox(
+              height: 44,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(100),
+                child: Stack(fit: StackFit.expand, children: [
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: FractionallySizedBox(
+                      widthFactor: v,
+                      heightFactor: 1,
+                      child: ColoredBox(color: gc.ember.withValues(alpha: 0.28)),
+                    ),
+                  ),
+                  Center(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 180),
+                      child: Text(
+                        _cap(_hinted && _hold.value == 0 ? widget.hint : widget.label),
+                        key: ValueKey(_hinted && _hold.value == 0),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.f(13,
+                            weight: FontWeight.w600, color: _hold.value > 0 ? gc.text : gc.textSecondary),
+                      ),
+                    ),
+                  ),
+                ]),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
 class WearButton extends StatelessWidget {
   const WearButton({
     super.key,
@@ -749,6 +895,29 @@ class WearRoutines extends StatelessWidget {
 class WearSettings extends StatelessWidget {
   const WearSettings({super.key});
 
+  Widget _switchRow(GymColors gc, String label, bool on, VoidCallback onTap) => Semantics(
+        toggled: on,
+        button: true,
+        label: label,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+            decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(24)),
+            child: Row(children: [
+              Expanded(
+                child: Text(label,
+                    maxLines: 3,
+                    style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.text, height: 1.2)),
+              ),
+              const SizedBox(width: 8),
+              _Switch(on: on),
+            ]),
+          ),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
@@ -784,28 +953,9 @@ class WearSettings extends StatelessWidget {
         onInc: fit.profile.weeklyGoal < 7 ? () => fit.updateProfile(weeklyGoalDelta: 1) : null,
       ),
       const SizedBox(height: 12),
-      Semantics(
-        toggled: fit.keepScreenOn,
-        button: true,
-        label: t.keepScreenOn,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: fit.toggleKeepScreenOn,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
-            decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(24)),
-            child: Row(children: [
-              Expanded(
-                child: Text(t.keepScreenOn,
-                    maxLines: 3,
-                    style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.text, height: 1.2)),
-              ),
-              const SizedBox(width: 8),
-              _Switch(on: fit.keepScreenOn),
-            ]),
-          ),
-        ),
-      ),
+      _switchRow(gc, t.keepScreenOn, fit.keepScreenOn, fit.toggleKeepScreenOn),
+      const SizedBox(height: 6),
+      _switchRow(gc, t.wearHeartLive, fit.wearHeart, () => fit.setWearHeart(!fit.wearHeart)),
       const SizedBox(height: 14),
       _label(gc, t.wearSyncTitle),
       ListenableBuilder(
@@ -900,12 +1050,13 @@ class _Switch extends StatelessWidget {
 }
 
 class _WearStepper extends StatelessWidget {
-  const _WearStepper({required this.value, required this.onDec, required this.onInc, this.label});
+  const _WearStepper({required this.value, required this.onDec, required this.onInc, this.label, this.onValue});
 
   final String value;
   final String? label;
   final VoidCallback? onDec;
   final VoidCallback? onInc;
+  final VoidCallback? onValue;
 
   @override
   Widget build(BuildContext context) {
@@ -937,16 +1088,25 @@ class _WearStepper extends StatelessWidget {
     return Row(children: [
       b(PhosphorIconsBold.minus, t.decrease, onDec),
       Expanded(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(value, maxLines: 1, style: AppTheme.f(20, weight: FontWeight.w800, color: gc.text, height: 1.1)),
-          ),
-          if (label != null)
-            Text(label!,
-                maxLines: 1,
-                style: AppTheme.f(10, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 0.8)),
-        ]),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onValue == null
+              ? null
+              : () {
+                  HapticFeedback.selectionClick();
+                  onValue!();
+                },
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(value, maxLines: 1, style: AppTheme.f(20, weight: FontWeight.w800, color: gc.text, height: 1.1)),
+            ),
+            if (label != null)
+              Text(label!,
+                  maxLines: 1,
+                  style: AppTheme.f(10, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 0.8)),
+          ]),
+        ),
       ),
       b(PhosphorIconsBold.plus, t.increase, onInc),
     ]);
@@ -997,6 +1157,7 @@ class WearSession extends StatelessWidget {
                 Text(fit.elapsedLabel,
                     style: AppTheme.f(12,
                         weight: FontWeight.w700, color: fit.sessionPaused ? gc.warn : gc.textSecondary)),
+                const _WearBpm(),
               ]),
             ),
           ),
@@ -1018,6 +1179,7 @@ class WearSession extends StatelessWidget {
                 textAlign: TextAlign.center,
                 overflow: TextOverflow.ellipsis,
                 style: AppTheme.f(16, weight: FontWeight.w800, color: gc.text, height: 1.15)),
+            if (ex != null) _WearNotes(key: ValueKey(exIdx), notes: _notesFor(s, ex)),
           ],
         ),
       ),
@@ -1063,9 +1225,17 @@ class WearSession extends StatelessWidget {
       ]),
       const SizedBox(height: 4),
       _textAction(gc, t.addSet, () => fit.addSet(exIdx)),
-      _textAction(gc, t.finishSession, fit.finishSession),
+      _WearHoldAction(label: t.finishSession, hint: t.holdToFinish, onDone: fit.finishSession),
     ]);
   }
+
+  List<String> _notesFor(WorkoutSession s, SessionExercise ex) => [
+        for (final text in [
+          fit.routineExerciseNote(s.routineId, ex.routineSlot),
+          for (final n in fit.workoutNotesFor(ex.id)) n.text,
+        ])
+          if (text != null && text.trim().isNotEmpty) text.trim(),
+      ];
 
   String _pendingLabel(SessionSet set, String mode, bool repsOnly) {
     if (mode == 'cardio' || mode == 'time') return fit.loggedSetLabel(set.logged);
@@ -1106,11 +1276,14 @@ class WearSession extends StatelessWidget {
             onInc: () => fit.bumpSessionReps(exIdx, pending, 1),
           ),
           if (!repsOnly)
-            _WearStepper(
-              label: fit.units.toUpperCase(),
-              value: fit.weightValue(set.weight),
-              onDec: () => fit.bumpSessionWeight(exIdx, pending, -1),
-              onInc: () => fit.bumpSessionWeight(exIdx, pending, 1),
+            Builder(
+              builder: (context) => _WearStepper(
+                label: fit.units.toUpperCase(),
+                value: fit.weightValue(set.weight),
+                onDec: () => fit.bumpSessionWeight(exIdx, pending, -1),
+                onInc: () => fit.bumpSessionWeight(exIdx, pending, 1),
+                onValue: () => showWearWeightPicker(context, exIdx, pending),
+              ),
             ),
         ],
     };
@@ -1243,7 +1416,7 @@ class WearSession extends StatelessWidget {
         return WearButton(label: t.stopLabel, icon: PhosphorIconsFill.stop, filled: true, onTap: fit.stopHold);
       }
       return WearButton(
-        label: t.startHold(fit.holdLength(ex.id, ex.sets[pending].sec ?? 30)),
+        label: t.startHold(fit.holdLength(ex, ex.sets[pending].sec ?? 30)),
         icon: PhosphorIconsFill.play,
         filled: true,
         onTap: () => fit.startHold(exIdx, pending),
@@ -1362,11 +1535,68 @@ class WearDim extends StatelessWidget {
                   Text('${pending + 1}/${ex.sets.length}',
                       style: AppTheme.f(34, weight: FontWeight.w800, color: dim, height: 1)),
                 const SizedBox(height: 6),
-                Text(fit.elapsedLabel, style: AppTheme.f(12, weight: FontWeight.w600, color: faint)),
+                if (s != null) Text(fit.elapsedLabel, style: AppTheme.f(12, weight: FontWeight.w600, color: faint)),
               ]),
             ),
           ),
         ]),
+      ),
+    );
+  }
+}
+
+class _WearNotes extends StatefulWidget {
+  const _WearNotes({super.key, required this.notes});
+
+  final List<String> notes;
+
+  @override
+  State<_WearNotes> createState() => _WearNotesState();
+}
+
+class _WearNotesState extends State<_WearNotes> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.notes.isEmpty) return const SizedBox.shrink();
+    final gc = context.gc;
+    final style = AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary, height: 1.25);
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          setState(() => _open = !_open);
+        },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 0),
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              for (final note in widget.notes)
+                Text.rich(
+                  TextSpan(children: [
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 4),
+                        child: Icon(PhosphorIconsFill.pushPin, size: 11, color: gc.brass),
+                      ),
+                    ),
+                    TextSpan(text: note),
+                  ]),
+                  maxLines: _open ? null : (widget.notes.length == 1 ? 2 : 1),
+                  overflow: _open ? TextOverflow.visible : TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: style,
+                ),
+            ]),
+          ),
+        ),
       ),
     );
   }

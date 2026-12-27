@@ -40,8 +40,8 @@ class _ReportSheetState extends State<ReportSheet> {
   List<int> get _presets => _detailed ? const [7, 30, 90] : const [30, 90, 365];
 
   DateTimeRange get _used {
-    if (!_detailed || _range.duration.inDays < kReportDetailDays) return _range;
-    return DateTimeRange(start: _range.end.subtract(const Duration(days: kReportDetailDays - 1)), end: _range.end);
+    if (!_detailed || daysBetween(_range.start, _range.end) < kReportDetailDays) return _range;
+    return DateTimeRange(start: shiftDays(_range.end, 1 - kReportDetailDays), end: _range.end);
   }
 
   void _pickKind(ReportKind k) {
@@ -65,9 +65,8 @@ class _ReportSheetState extends State<ReportSheet> {
   }
 
   static DateTimeRange _last(int days) {
-    final now = DateTime.now();
-    final end = DateTime(now.year, now.month, now.day);
-    return DateTimeRange(start: end.subtract(Duration(days: days - 1)), end: end);
+    final end = todayDate();
+    return DateTimeRange(start: shiftDays(end, 1 - days), end: end);
   }
 
   String _presetLabel(int d) => switch (d) {
@@ -83,7 +82,7 @@ class _ReportSheetState extends State<ReportSheet> {
     final picked = await showDateRangePicker(
       context: context,
       firstDate: DateTime(first.year, first.month, first.day).subtract(const Duration(days: 365)),
-      lastDate: DateTime(now.year, now.month, now.day),
+      lastDate: todayDate(),
       initialDateRange: _range,
       helpText: t.reportPickRange,
     );
@@ -157,7 +156,7 @@ class _ReportSheetState extends State<ReportSheet> {
       padding: sheetPad(context),
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.88),
       decoration: sheetDecoration(gc),
-      child: SingleChildScrollView(
+      child: SheetScroll(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const SheetHandle(),
           const SizedBox(height: 16),

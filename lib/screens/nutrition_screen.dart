@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show SliverConstraints, SliverGridLayout;
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -30,7 +32,10 @@ import '../widgets/rolling_text.dart';
 import '../widgets/cutout_editor.dart';
 import '../widgets/ruler_picker.dart';
 import '../widgets/ui_kit.dart';
+import '../widgets/when_row.dart';
 import '../services/file_share.dart';
+import '../services/health_steps.dart';
+import '../services/community_apps.dart';
 import 'plan_import_sheet.dart' show pickTextFile;
 import 'progress_screen.dart' show showBodyweightSheet;
 
@@ -42,6 +47,7 @@ part 'nutrition/food.dart';
 part 'nutrition/plans.dart';
 part 'nutrition/ai.dart';
 part 'nutrition/fasting.dart';
+part 'nutrition/supp_progress.dart';
 
 String mealInSentence(Meal m) {
   final name = mealName(m);
@@ -121,8 +127,7 @@ Future<void> _copyDay(BuildContext context) async {
 }
 
 String _dayName(DateTime day) {
-  final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
+  final today = todayDate();
   if (day == today) return t.nutritionToday;
   if (day == shiftDays(today, -1)) return t.nutritionYesterday;
   return t.longDate(day);
@@ -161,8 +166,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
   }
 
   String get _dayLabel {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = todayDate();
     final day = fit.nutritionDay;
     if (day == today) return t.nutritionToday;
     if (day == shiftDays(today, -1)) return t.nutritionYesterday;
@@ -203,7 +207,6 @@ class _NutritionScreenState extends State<NutritionScreen> {
       title: t.nutrition,
       subtitle: _dayLabel,
       onBack: fit.backFromNutrition,
-      badge: BetaTag(t.sectionBeta),
       actions: [
         RoundAction(
           label: t.nutritionCopyDay,
@@ -305,7 +308,7 @@ class _NutritionScreenState extends State<NutritionScreen> {
             if (on(Tracker.foods)) ...[
               const SizedBox(height: 14),
               _FoodShelf(),
-              const SizedBox(height: 16),
+              const SizedBox(height: 6),
               _Folders(),
             ],
             if (todayPlan != null) ...[
@@ -407,48 +410,131 @@ List<(String, String)> _plateOf(Iterable<FoodEntry> items) => [
 Widget _kicker(GymColors gc, String text) =>
     Text(text, style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4));
 
-class _WeekStrip extends StatelessWidget {
+class _WeekStrip extends StatefulWidget {
   const _WeekStrip();
+
+  @override
+  State<_WeekStrip> createState() => _WeekStripState();
+}
+
+class _WeekStripState extends State<_WeekStrip> {
+  static const _back = 1040;
+
+  late final PageController _pages = PageController(initialPage: _pageOf(fit.nutritionDay));
+  bool _moving = false;
+
+  DateTime get _today => todayDate();
+
+  DateTime _startOf(DateTime day) => shiftDays(day, -((day.weekday - fit.weekStartDay + 7) % 7));
+
+  int _pageOf(DateTime day) => _back + daysBetween(_startOf(_today), _startOf(day)) ~/ 7;
+
+  DateTime _weekAt(int page) => shiftDays(_startOf(_today), (page - _back) * 7);
+
+  int get _lastPage => _pageOf(shiftDays(_today, NutritionState.kNutritionDaysAhead));
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
+
+  bool _settled(ScrollNotification n) {
+    if (n is ScrollStartNotification && n.dragDetails != null) _moving = true;
+    if (n is! ScrollEndNotification || !_moving) return false;
+    _moving = false;
+    final page = (_pages.page ?? _pages.initialPage.toDouble()).round();
+    final shift = page - _pageOf(fit.nutritionDay);
+    if (shift != 0) {
+      HapticFeedback.selectionClick();
+      fit.setNutritionDay(shiftDays(fit.nutritionDay, shift * 7));
+    }
+    return false;
+  }
+
+  void _follow() {
+    if (_moving || !_pages.hasClients) return;
+    final want = _pageOf(fit.nutritionDay);
+    final at = _pages.page?.round() ?? want;
+    if (at == want) return;
+    if ((at - want).abs() > 1) {
+      _pages.jumpToPage(want);
+    } else {
+      _pages.animateToPage(want, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _follow();
+    });
+    final last = shiftDays(_today, NutritionState.kNutritionDaysAhead);
+    return SizedBox(
+      height: 62,
+      child: ClipRect(
+        clipper: const _SidesOnly(),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _settled,
+          child: PageView.builder(
+            controller: _pages,
+            itemCount: _lastPage + 1,
+            clipBehavior: Clip.none,
+            itemBuilder: (context, page) {
+              final start = _weekAt(page);
+              return _WeekRow(days: [for (var i = 0; i < 7; i++) shiftDays(start, i)], today: _today, last: last);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SidesOnly extends CustomClipper<Rect> {
+  const _SidesOnly();
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(0, -40, size.width, size.height + 40);
+
+  @override
+  bool shouldReclip(_SidesOnly oldClipper) => false;
+}
+
+class _WeekRow extends StatelessWidget {
+  const _WeekRow({required this.days, required this.today, required this.last});
+
+  final List<DateTime> days;
+  final DateTime today;
+  final DateTime last;
 
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final days = fit.nutritionWeek;
-    final last = shiftDays(today, NutritionState.kNutritionDaysAhead);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onHorizontalDragEnd: (d) {
-        final v = d.primaryVelocity ?? 0;
-        if (v > 200) fit.setNutritionDay(shiftDays(fit.nutritionDay, -7));
-        if (v < -200 && days.last.isBefore(last)) fit.setNutritionDay(shiftDays(fit.nutritionDay, 7));
-      },
-      child: Row(
-        children: [
-          for (final d in days)
-            Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: d.isAfter(last) ? null : () => fit.setNutritionDay(d),
-                child: Column(children: [
-                  SizedBox(
-                    height: 17,
-                    child: Text(
-                      d == today ? t.nutritionToday : t.weekdayInitial(d.weekday),
-                      maxLines: 1,
-                      style: d == today
-                          ? AppTheme.f(12.5, weight: FontWeight.w800, color: gc.text)
-                          : AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 0.6),
-                    ),
+    return Row(
+      children: [
+        for (final d in days)
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: d.isAfter(last) ? null : () => fit.setNutritionDay(d),
+              child: Column(children: [
+                SizedBox(
+                  height: 17,
+                  child: Text(
+                    d == today ? t.nutritionToday : t.weekdayInitial(d.weekday),
+                    maxLines: 1,
+                    style: d == today
+                        ? AppTheme.f(12.5, weight: FontWeight.w800, color: gc.text)
+                        : AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 0.6),
                   ),
-                  const SizedBox(height: 7),
-                  _DayDot(day: d, selected: d == fit.nutritionDay, future: d.isAfter(today)),
-                ]),
-              ),
+                ),
+                const SizedBox(height: 7),
+                _DayDot(day: d, selected: d == fit.nutritionDay, future: d.isAfter(today)),
+              ]),
             ),
-        ],
-      ),
+          ),
+      ],
     );
   }
 }
@@ -500,10 +586,11 @@ Widget _sheetFrame(BuildContext context, List<Widget> children, {double heightFa
     child: Container(
       constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.88),
       height: heightFactor > 0 ? MediaQuery.of(context).size.height * heightFactor : null,
-      padding: EdgeInsets.only(top: pad.top, bottom: pad.bottom),
+      padding: EdgeInsets.only(top: pad.top),
       decoration: sheetDecoration(gc),
-      child: SingleChildScrollView(
-        padding: EdgeInsets.only(left: pad.left, right: pad.right),
+      child: SheetScroll(
+        fade: 44,
+        padding: EdgeInsets.only(left: pad.left, right: pad.right, bottom: pad.bottom),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -516,19 +603,24 @@ Widget _sheetFrame(BuildContext context, List<Widget> children, {double heightFa
 
 Widget _sheetSlivers(BuildContext context, List<Widget> slivers, {double heightFactor = 0}) {
   final gc = context.gc;
+  final pad = sheetPad(context, bottom: 18);
   return Padding(
     padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
     child: Container(
       constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.88),
       height: heightFactor > 0 ? MediaQuery.of(context).size.height * heightFactor : null,
-      padding: sheetPad(context, bottom: 18),
+      padding: EdgeInsets.fromLTRB(pad.left, pad.top, pad.right, 0),
       decoration: sheetDecoration(gc),
-      child: CustomScrollView(
+      child: ScrollFade(
+        fade: 44,
+        child: CustomScrollView(
         shrinkWrap: heightFactor <= 0,
         slivers: [
           const SliverToBoxAdapter(child: Column(children: [SheetHandle(), SizedBox(height: 16)])),
           for (final s in slivers) s is SliverGrid || s is SliverList ? s : SliverToBoxAdapter(child: s),
+          SliverToBoxAdapter(child: SizedBox(height: pad.bottom)),
         ],
+      ),
       ),
     ),
   );
@@ -607,9 +699,8 @@ Widget _macroSummary(BuildContext context, Macros m) {
 
 void _loggedToast(BuildContext context, FoodEntry e) {
   HapticFeedback.lightImpact();
-  final day = DateTime(e.at.year, e.at.month, e.at.day);
-  final now = DateTime.now();
-  final today = DateTime(now.year, now.month, now.day);
+  final day = dayOf(e.at);
+  final today = todayDate();
   final when = day == fit.nutritionDay
       ? null
       : day == shiftDays(today, 1)

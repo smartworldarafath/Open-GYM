@@ -470,6 +470,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get muscleMap => '肌肉受训热力图';
 
   @override
+  String get bodyMap => '身体图';
+
+  @override
   String get days7 => '7天';
 
   @override
@@ -505,6 +508,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get muscleMapEmpty => '记录训练后，受训肌群便会在此高亮亮起。';
+
+  @override
+  String get muscleSeeExercises => 'Exercises';
 
   @override
   String get muscleMapHint => '点击肌肉部位查看受训详情。';
@@ -1436,6 +1442,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ageLabel => '年龄';
 
   @override
+  String get birthDate => 'Date of birth';
+
+  @override
   String get heightLabel => '身高';
 
   @override
@@ -1608,6 +1617,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actModerate => '中度活动';
 
   @override
+  String get actSedentaryHint => 'Desk job and little or no training';
+
+  @override
+  String get actLightHint => 'You train 1 or 2 days a week';
+
+  @override
+  String get actModerateHint => 'You train 3 to 5 days a week';
+
+  @override
+  String get actActiveHint => 'You train 6 or 7 days a week or have a physical job';
+
+  @override
+  String activityFromWorkouts(String level) {
+    return 'Your workouts say: $level';
+  }
+
+  @override
+  String get activityUse => 'Use';
+
+  @override
   String get muscleChest => '胸肌';
 
   @override
@@ -1715,9 +1744,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get aboutBlurb => '由健身者打造，为健身者而生。';
-
-  @override
   String get freeForever => '永久免费';
 
   @override
@@ -1757,6 +1783,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get mathInsideWhy => '容量、纪录和打卡连胜均由你的真实训练组数如实计算，绝无虚饰。';
+
+  @override
+  String get aboutToolsTitle => 'Calculators';
+
+  @override
+  String get aboutToolsWhy => '1RM, plates, calories and more, each with its formula.';
+
+  @override
+  String get aboutContact => 'Contact and support';
+
+  @override
+  String get writeToMe => 'Write to me';
 
   @override
   String get streakCaps => '连续打卡';
@@ -1902,6 +1940,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get keepScreenOn => '训练时保持屏幕常亮';
+
+  @override
+  String get hrStrapSetting => 'Heart rate monitor';
+
+  @override
+  String get hrStrapHint => 'A strap or watch that broadcasts your heart rate over Bluetooth';
+
+  @override
+  String get hrStrapConnect => 'Connect';
+
+  @override
+  String get hrStrapForgetTitle => 'Forget this monitor?';
+
+  @override
+  String get hrStrapForgetBody => 'GymMane will stop reading its heart rate during workouts.';
+
+  @override
+  String get hrStrapForget => 'Forget';
 
   @override
   String get lockWorkout => '锁定屏幕';
@@ -2134,13 +2190,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get supersetHint => '相连的动作之间不休息，直接进入下一个。';
 
   @override
-  String get jumpSet => 'Jump set';
+  String get jumpSet => '跳组';
 
   @override
-  String get jumpSetHint => 'Rest after each chained exercise too, then move on to the next one.';
+  String get jumpSetHint => '每个串联动作之后也休息，然后再做下一个。';
 
   @override
-  String get jumpSetLink => 'Make it a jump set';
+  String get jumpSetLink => '设为跳组';
 
   @override
   String get aiRoutine => '用 AI 生成计划';
@@ -2158,6 +2214,10 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get importOtherCsv => '任何含日期、动作、次数和重量的 CSV';
+
+  @override
+  String get importAppsHint =>
+      'Your workouts are added to what you already have. Nothing is replaced, and workouts you already imported are skipped.';
 
   @override
   String get importAskApp => '需要其他 app？告诉我';
@@ -2395,6 +2455,158 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get awardWorkouts365Line => '一年中每一天都有一次训练，一次次记录下来。';
+
+  @override
+  String get awardFood1Name => 'First bite';
+
+  @override
+  String get awardFood1Line => 'Your first meal logged.';
+
+  @override
+  String get awardFood7Name => 'A week on the plate';
+
+  @override
+  String get awardFood7Line => 'Food logged on seven different days.';
+
+  @override
+  String get awardWater30Name => 'Well watered';
+
+  @override
+  String get awardWater30Line => 'Water logged on thirty different days.';
+
+  @override
+  String get awardFood30Name => 'Kitchen habit';
+
+  @override
+  String get awardFood30Line => 'Food logged on thirty different days.';
+
+  @override
+  String get awardFood100Name => 'Fuel keeper';
+
+  @override
+  String get awardFood100Line => 'A hundred days of meals logged.';
+
+  @override
+  String get awardKm5Name => 'First 5K';
+
+  @override
+  String get awardKm5Line => 'Five kilometres of cardio in total.';
+
+  @override
+  String get awardKm21Name => 'Half marathon';
+
+  @override
+  String get awardKm21Line => 'Twenty-one kilometres covered in total.';
+
+  @override
+  String get awardKm42Name => 'Marathon';
+
+  @override
+  String get awardKm42Line => 'A full marathon of distance, piece by piece.';
+
+  @override
+  String get awardKm100Name => 'The hundred';
+
+  @override
+  String get awardKm100Line => 'A hundred kilometres behind you.';
+
+  @override
+  String get awardKm250Name => 'Long road';
+
+  @override
+  String get awardKm250Line => 'Two hundred and fifty kilometres covered.';
+
+  @override
+  String get awardStreak365Name => 'A whole year';
+
+  @override
+  String get awardStreak365Line => 'A streak of 365 days. Few ever get here.';
+
+  @override
+  String get awardWorkouts500Name => 'Five hundred';
+
+  @override
+  String get awardWorkouts500Line => 'Five hundred workouts logged.';
+
+  @override
+  String get awardWorkouts1000Name => 'The thousand';
+
+  @override
+  String get awardWorkouts1000Line => 'A thousand workouts. A life of training.';
+
+  @override
+  String get awardTonnes1000Name => 'A thousand tonnes';
+
+  @override
+  String get awardTonnes1000Line => 'A million kilos lifted across your sets.';
+
+  @override
+  String get awardHours500Name => 'Five hundred hours';
+
+  @override
+  String get awardHours500Line => 'Five hundred hours of training on the clock.';
+
+  @override
+  String get awardRecords100Name => 'Record hunter';
+
+  @override
+  String get awardRecords100Line => 'A hundred personal records broken.';
+
+  @override
+  String get awardHeavyDayName => 'Heavy day';
+
+  @override
+  String get awardHeavyDayLine => 'Ten tonnes moved in a single workout.';
+
+  @override
+  String get awardEarlyBirdName => 'Early bird';
+
+  @override
+  String get awardEarlyBirdLine => 'Twenty-five workouts started before 7 am.';
+
+  @override
+  String get awardExercises75Name => 'Explorer';
+
+  @override
+  String get awardExercises75Line => 'Seventy-five different exercises trained.';
+
+  @override
+  String get awardSets10000Name => 'Ten thousand';
+
+  @override
+  String get awardSets10000Line => 'Ten thousand sets finished, one at a time.';
+
+  @override
+  String get awardWinterName => 'Winter edition';
+
+  @override
+  String get awardWinterLine => 'Five workouts between 20 December and 6 January. Only while winter lasts.';
+
+  @override
+  String get festiveSetting => 'Christmas';
+
+  @override
+  String get festiveSettingHint => 'Snow, a hat and lights until 6 January';
+
+  @override
+  String get festiveEve => 'Christmas Eve';
+
+  @override
+  String get festiveChristmas => 'Christmas Day';
+
+  @override
+  String get festiveNewYearsEve => 'New Year\'s Eve';
+
+  @override
+  String get festiveNewYear => 'New Year\'s Day';
+
+  @override
+  String get festiveKings => 'Epiphany';
+
+  @override
+  String yearCardTitle(String year) {
+    return 'Your $year';
+  }
 
   @override
   String get awardTonnes10Name => '十吨';
@@ -2904,6 +3116,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get stickerSaved => '已保存到相册';
 
   @override
+  String get stickerAnimated => 'Animated';
+
+  @override
+  String get stickerMakingVideo => 'Making the video…';
+
+  @override
+  String get stickerVideoSaved => 'Video saved to your gallery';
+
+  @override
+  String get stickerMotionDraw => 'Trace';
+
+  @override
+  String get stickerMotionComet => 'Comet';
+
+  @override
   String get stickerWeek => '本周';
 
   @override
@@ -2984,6 +3211,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get weekStartSetting => '每周开始于';
+
+  @override
+  String get streakByGoalSetting => 'Streak by weekly goal';
 
   @override
   String get stepOutOfWorkout => '暂停并离开';
@@ -3208,7 +3438,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get manualDurationUnset => '添加时长';
 
   @override
-  String get stravaRow => '导出到 Strava（测试版）';
+  String get stravaRow => '导出到 Strava';
 
   @override
   String get stravaBeta => '测试版';
@@ -3728,6 +3958,16 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get keepScreenOnHint => '训练时屏幕保持常亮';
+
+  @override
+  String get librePodsHrmSetting => 'Control AirPods heart rate with LibrePods';
+
+  @override
+  String get librePodsHrmHint =>
+      'Starts heart rate on your AirPods Pro 3 with the workout, shows it live and stops it at the end';
+
+  @override
+  String get librePodsHrmMissing => 'LibrePods isn\'t installed, so this does nothing yet';
 
   @override
   String get demoSizeRowHint => '训练时显示的动作图';
@@ -4616,11 +4856,42 @@ class AppLocalizationsZh extends AppLocalizations {
   String get nutritionAboutBetaTitle => '仍是测试版';
 
   @override
+  String get nutritionAboutIdeasTitle => 'Ideas and suggestions';
+
+  @override
   String get nutritionAboutBeta =>
       '如果缺少什么，请在 GitHub 上提出。只是别要扫码或更大的食物数据库：除了隐私问题，这还会让应用变得重得多。不需要饮食功能？在设置中关闭即可，你的数据会保留。';
 
   @override
   String get nutritionAboutSuggest => '提个建议';
+
+  @override
+  String get betaAboutTitle => 'About the beta';
+
+  @override
+  String get betaAboutWhyTitle => 'Why they are in beta';
+
+  @override
+  String get betaAboutWhy =>
+      'Routes and Recovery already work, but they are young. Some screens and details may still change while they get polished.';
+
+  @override
+  String get betaAboutDataTitle => 'Your data is safe';
+
+  @override
+  String get betaAboutData =>
+      'What you log here is saved like the rest and goes into your backup. Turning a beta off only hides it: your data stays.';
+
+  @override
+  String get betaAboutNextTitle => 'What comes next';
+
+  @override
+  String get betaAboutNext =>
+      'They get better with each version, partly thanks to what you tell me. When they feel finished they leave beta, just like Nutrition did.';
+
+  @override
+  String get betaAboutIdeas =>
+      'Found something odd or miss a feature? Tell me on GitHub and it goes on the list.';
 
   @override
   String get nutritionAboutOk => '知道了';
@@ -5017,6 +5288,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get widgetNutritionOff => '在 设置 › 测试版 中打开饮食，才能使用这个小组件。';
+
+  @override
+  String get widgetNutritionOffHome => 'Turn on Nutrition in Settings › Home to use this widget.';
 
   @override
   String get widgetPickShake => '选择你的奶昔';
@@ -5897,6 +6171,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get healthLinkHeartHint => '每次训练的平均和最高心率,不管哪块手表记录';
 
   @override
+  String get healthLinkWorkouts => 'Workouts from your watch';
+
+  @override
+  String get healthLinkWorkoutsHint =>
+      'Runs, rides, swims and sports from the last 30 days. Never doubles one you logged here.';
+
+  @override
   String get healthLinkWeight => '其他应用的体重';
 
   @override
@@ -6460,6 +6741,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notifFastLiveChannelWhy => '断食期间安静的倒计时。';
 
   @override
+  String get notifRecoveryChannel => 'Recovery timer';
+
+  @override
+  String get notifRecoveryChannelWhy => 'Tells you when a sauna or cold plunge phase is over';
+
+  @override
+  String get notifRecoveryLiveChannel => 'Recovery in progress';
+
+  @override
+  String get notifRecoveryLiveChannelWhy => 'Shows the running sauna or cold plunge timer.';
+
+  @override
+  String notifRecoveryGoalAt(String time) {
+    return 'Goal at $time';
+  }
+
+  @override
+  String get notifRecoveryGoal => 'Goal reached';
+
+  @override
+  String notifRecoveryPhaseNow(String done, String next) {
+    return '$done over · $next now';
+  }
+
+  @override
   String get notifFastChannel => '断食';
 
   @override
@@ -6887,6 +7193,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get recapTickFresh => '新';
+
+  @override
+  String get recapYearWorkoutsKicker => 'This year you trained';
+
+  @override
+  String get recapYearMuscleKicker => 'Muscle of the year';
+
+  @override
+  String get recapYearShareKicker => 'Your year, ready to share';
+
+  @override
+  String get recapYearLiftKicker => 'Exercise of the year';
+
+  @override
+  String get recapYearFreshKicker => 'First time this year';
+
+  @override
+  String get recapYearFoodStarKicker => 'Your food of the year';
+
+  @override
+  String recapBestMonth(String month, int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n workouts', one: '1 workout');
+    return 'Best month: $month, with $_temp0';
+  }
 
   @override
   String recapStreak(int n) {
@@ -7628,7 +7958,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get autoBackupMerged => '其他设备上的更改已同步';
 
   @override
-  String get autoBackupSyncHint => '用 Syncthing 共享这个文件夹，每台设备都会取回其他设备留在这里的内容。合并时绝不会删除任何东西。';
+  String get autoBackupShareHint =>
+      'Share this folder with Syncthing and each device brings in what the others leave here.';
+
+  @override
+  String get autoBackupKeepSync => 'Keep devices in sync';
+
+  @override
+  String get autoBackupKeepSyncHint => 'Saves after each change and checks the folder every few minutes';
 
   @override
   String get webPhoneFolder => '共享文件夹';
@@ -7828,6 +8165,14 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String helpSlowA(String section, String perf, String lite) {
     return '设置 › $section › $perf › $lite。会关掉最耗性能的模糊效果。';
+  }
+
+  @override
+  String get helpStreakQ => 'Why did my streak break?';
+
+  @override
+  String helpStreakA(String section, String row) {
+    return 'With a weekly plan, a planned day without a workout breaks it. Mark the day off with a long press on Home, or turn on Settings › $section › $row so only your weekly goal counts.';
   }
 
   @override
@@ -8111,124 +8456,126 @@ class AppLocalizationsZh extends AppLocalizations {
   String get bpPulseAdd => '+ 脉搏';
 
   @override
-  String get autoHold => 'Chain timed sets';
+  String get autoHold => '计时组连续进行';
 
   @override
-  String get autoHoldHint => 'After the rest, the next timed set starts on its own';
+  String get autoHoldHint => '休息结束后，下一个计时组自动开始';
 
   @override
-  String get recoveryTitle => 'Recovery';
+  String get recoveryTitle => '恢复';
 
   @override
-  String get recoverySettingHint => 'Sauna, cold and breathing, kept apart from your lifting';
+  String get recoverySettingHint => '桑拿、冷水和呼吸，与力量训练分开';
 
   @override
-  String get recoveryKindSauna => 'Sauna';
+  String get recoveryKindSauna => '桑拿';
 
   @override
-  String get recoveryKindCold => 'Cold plunge';
+  String get recoveryKindCold => '冷水浴';
 
   @override
-  String get recoveryKindContrast => 'Contrast';
+  String get recoveryKindContrast => '冷热交替';
 
   @override
-  String get recoveryKindBreath => 'Breathing';
+  String get recoveryKindBreath => '呼吸';
 
   @override
-  String get recoveryDescSauna => 'Time, heat and rounds';
+  String get recoveryDescSauna => '时间、温度和轮数';
 
   @override
-  String get recoveryDescCold => 'Ice bath or cold shower';
+  String get recoveryDescCold => '冰浴或冷水淋浴';
 
   @override
-  String get recoveryDescContrast => 'Hot and cold, round after round';
+  String get recoveryDescContrast => '冷热交替，一轮接一轮';
 
   @override
-  String get recoveryDescBreath => 'Guided, to slow everything down';
+  String get recoveryDescBreath => '有引导，让一切慢下来';
 
   @override
-  String get recoveryThisWeek => 'This week';
+  String get recoveryThisWeek => '本周';
 
   @override
-  String get recoveryHeat => 'Heat';
+  String get recoveryHeat => '热';
 
   @override
-  String get recoveryCold => 'Cold';
+  String get recoveryCold => '冷';
 
   @override
-  String get recoveryLog => 'Log';
+  String get recoveryLog => '记录';
 
   @override
-  String get recoveryRecent => 'Latest';
+  String get recoveryRecent => '最近';
 
   @override
-  String get recoveryEmpty =>
-      'Nothing yet. Log a sauna, a cold plunge or a few minutes of breathing: it stays apart from your workouts.';
+  String get recoveryEmpty => '还没有记录。记录一次桑拿、冷水浴或几分钟呼吸练习：它与训练分开保存。';
 
   @override
-  String get recoveryMinutes => 'Minutes';
+  String get recoveryMinutes => '分钟';
 
   @override
-  String get recoveryTemp => 'Temperature';
+  String get recoveryTemp => '温度';
 
   @override
-  String get recoveryRounds => 'Rounds';
+  String get recoveryRounds => '轮数';
 
   @override
-  String get recoveryAdd => 'Add';
+  String get recoveryAdd => '添加';
 
   @override
-  String get recoveryNoteHint => 'How did it feel? (optional)';
+  String get recoveryNoteHint => '感觉如何？（可选）';
 
   @override
-  String get recoveryTimer => 'Time it';
+  String get recoveryTooShort => 'Under 10 seconds, so it wasn\'t saved';
 
   @override
-  String get recoveryTimerStop => 'Stop';
+  String get recoveryTimer => '计时';
 
   @override
-  String get recoveryDeleteTitle => 'Delete this entry?';
+  String get recoveryTimerStop => '停止';
+
+  @override
+  String get recoveryDeleteTitle => '删除这条记录？';
 
   @override
   String recoveryRoundsCount(int n) {
-    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n rounds', one: '1 round');
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n 轮', one: '1 轮');
     return '$_temp0';
   }
 
   @override
   String recoveryHomeDetail(int min) {
-    return '$min min this week';
+    return '本周 $min 分钟';
   }
 
   @override
-  String get breathIn => 'Breathe in';
+  String get breathIn => '吸气';
 
   @override
-  String get breathHold => 'Hold';
+  String get breathHold => '屏住';
 
   @override
-  String get breathOut => 'Breathe out';
+  String get breathOut => '呼气';
 
   @override
-  String get breathRest => 'Rest';
+  String get breathRest => '休息';
 
   @override
-  String get breathBox => 'Box';
+  String get breathBox => '方块';
 
   @override
-  String get breathRelax => 'Relax';
+  String get breathRelax => '放松';
 
   @override
-  String get breathEven => 'Even';
+  String get breathEven => '均匀';
 
   @override
-  String get breathStart => 'Start';
+  String get breathStart => '开始';
 
   @override
-  String get breathAgain => 'Again';
+  String get breathAgain => '再来';
 
   @override
-  String get breathDone => 'Done';
+  String get breathDone => '完成';
 
   @override
   String get mealAiNoData => 'The AI answered in words, with no data';
@@ -8244,251 +8591,1738 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mealAiCutOffHint => 'Ask it to send the rest, or to answer with fewer foods.';
 
   @override
-  String get recoveryGoal => 'Goal';
+  String get recoveryGoal => '目标';
 
   @override
-  String get recoveryRest => 'Rest';
+  String get recoveryRest => '休息';
 
   @override
-  String get recoveryStart => 'Start timer';
+  String get recoveryStart => '开始计时';
 
   @override
-  String get recoveryJustLog => 'Log without the timer';
+  String get recoveryJustLog => '不计时直接记录';
+
+  @override
+  String get recoveryWhen => 'When';
+
+  @override
+  String get recoveryWhenHelp => 'When was the session?';
+
+  @override
+  String get recoveryErrFuture => 'That time hasn\'t come yet';
 
   @override
   String recoveryRoundOf(int n, int total) {
-    return 'Round $n of $total';
+    return '第 $n 轮，共 $total 轮';
   }
 
   @override
-  String get recoveryPause => 'Pause';
+  String get recoveryPause => '暂停';
 
   @override
-  String get recoveryResume => 'Resume';
+  String get recoveryResume => '继续';
 
   @override
-  String get recoveryNext => 'Next';
+  String get recoveryNext => '下一步';
 
   @override
-  String get recoveryFinish => 'Finish';
+  String get recoveryFinish => '结束';
 
   @override
-  String get recoveryOvertime => 'Extra';
+  String get recoveryOvertime => '超时';
 
   @override
-  String get recoveryFeel => 'How did it feel?';
+  String get recoveryFeel => '感觉如何？';
 
   @override
-  String get recoveryFeelLow => 'Worse';
+  String get recoveryFeelLow => '更差';
 
   @override
-  String get recoveryFeelHigh => 'Better';
+  String get recoveryFeelHigh => '更好';
 
   @override
-  String get recoveryGoalHeat => 'Heat goal (minutes a week)';
+  String get recoveryGoalHeat => '热的目标（每周分钟）';
 
   @override
-  String get recoveryGoalCold => 'Cold goal (minutes a week)';
+  String get recoveryGoalCold => '冷的目标（每周分钟）';
 
   @override
   String recoveryOfGoal(int min) {
-    return 'of $min min this week';
+    return '本周目标 $min 分钟';
   }
 
   @override
   String recoveryBestCold(String time) {
-    return 'Longest cold: $time';
+    return '最长冷水：$time';
   }
 
   @override
   String recoveryBestHold(String time) {
-    return 'Longest hold: $time';
+    return '最长屏息：$time';
   }
 
   @override
-  String get recoveryMobility => 'Mobility and stretching';
+  String get recoveryMobility => '灵活性与拉伸';
 
   @override
-  String get recoveryMobilityHint => 'Open the stretches in the library';
+  String get recoveryMobilityHint => '在动作库中打开拉伸';
 
   @override
-  String get recoveryTipTitle => 'Before you start';
+  String get recoveryTipTitle => '开始之前';
 
   @override
-  String get recoveryTipBody =>
-      'Drink water, get out if you feel dizzy and never do intense cold alone. If you have a heart or blood pressure condition, ask your doctor first.';
+  String get recoveryTipBody => '多喝水，感到头晕就出来，不要独自进行高强度冷水。如果有心脏或血压问题，请先咨询医生。';
 
   @override
-  String get recoveryTipOk => 'Got it';
+  String get recoveryTipOk => '知道了';
 
   @override
-  String get breathRetention => 'Retention';
+  String get breathRetention => '屏息';
 
   @override
   String breathRetentionHow(int breaths, int rounds) {
-    return '$breaths deep breaths, then breathe out and hold as long as is comfortable. $rounds rounds.';
+    return '深呼吸 $breaths 次，然后呼气并在舒适的范围内屏住。$rounds 轮。';
   }
 
   @override
-  String get breathRetentionSafe => 'Sit or lie down, never in water or while driving.';
+  String get breathRetentionSafe => '坐着或躺着进行，绝不要在水中或开车时进行。';
 
   @override
-  String get breathFast => 'Breathe deep';
+  String get breathFast => '深呼吸';
 
   @override
-  String get breathHoldOut => 'Breathe out and hold';
+  String get breathHoldOut => '呼气并屏住';
 
   @override
-  String get breathRelease => 'Breathe';
+  String get breathRelease => '呼吸';
 
   @override
-  String get breathRecover => 'Breathe in and hold';
+  String get breathRecover => '吸气并屏住';
 
   @override
-  String get bodyLoadSetting => 'Count your body weight';
+  String get bodyLoadSetting => '计入体重';
 
   @override
-  String get bodyLoadSettingHint =>
-      'Volume uses your body weight that day plus the added weight (minus the help on assisted ones). Records still use the added weight.';
+  String get bodyLoadSettingHint => '训练量使用你当天的体重加上额外负重（辅助动作减去辅助）。纪录仍按额外负重计算。';
 
   @override
-  String get lengthUnitsLabel => 'Body measurements';
+  String get lengthUnitsLabel => '身体围度';
 
   @override
-  String get workoutFullView => 'Full view';
+  String get workoutFullView => '完整视图';
 
   @override
   String routineRepeatTag(int n, int total) {
-    return 'Block $n of $total';
+    return '第 $n 块，共 $total 块';
   }
 
   @override
-  String get routineAddAgain => 'Add again';
+  String get routineAddAgain => '再次添加';
 
   @override
-  String get routineAddAgainHint => 'Do it again later in this workout, with its own sets';
+  String get routineAddAgainHint => '在本次训练稍后再做一次，有自己的组';
 
   @override
-  String get routineAddedAgain => 'Added again at the end';
+  String get routineAddedAgain => '已再次添加到末尾';
 
   @override
-  String get routineAddedAgainHint => 'Drag it to where you do it';
+  String get routineAddedAgainHint => '拖到你做它的位置';
 
   @override
-  String get restGlowSetting => 'Light at the end of rest';
+  String get restGlowSetting => '休息结束时亮光';
 
   @override
-  String get restGlowHint =>
-      'The edges of the screen glow when rest is over, so you notice it even if you cannot hear the beep';
+  String get restGlowHint => '休息结束时屏幕边缘会发光，即使听不到提示音也能注意到';
 
   @override
   String bodyweightRatio(String x) {
-    return 'Your estimated 1RM is $x× your body weight';
+    return '你的预估 1RM 是体重的 $x×';
   }
 
   @override
-  String get healthAddReading => 'Add a reading';
+  String get healthAddReading => '添加读数';
 
   @override
-  String get healthFromYours => 'From Health Connect and your own readings · last 30 days';
+  String get healthFromYours => '来自 Health Connect 和你自己的读数 · 最近 30 天';
 
   @override
-  String get reportKindSummary => 'Summary';
+  String get reportKindSummary => '概览';
 
   @override
-  String get reportKindSummaryHint => 'The period at a glance: totals, records and averages';
+  String get reportKindSummaryHint => '一眼看清这段时间：总计、纪录和平均值';
 
   @override
-  String get reportKindTraining => 'Training';
+  String get reportKindTraining => '训练';
 
   @override
-  String get reportKindTrainingHint => 'For your coach: every workout with its sets, RPE and notes';
+  String get reportKindTrainingHint => '给教练：每次训练及其组数、RPE 和备注';
 
   @override
-  String get reportKindNutrition => 'Nutrition';
+  String get reportKindNutrition => '营养';
 
   @override
-  String get reportKindNutritionHint => 'For your nutritionist: goals, daily totals and every meal';
+  String get reportKindNutritionHint => '给营养师：目标、每日总计和每一餐';
 
   @override
-  String get reportKindFull => 'Everything';
+  String get reportKindFull => '全部';
 
   @override
-  String get reportKindFullHint => 'Training, nutrition, body and health, day by day';
+  String get reportKindFullHint => '训练、营养、身体和健康，逐日记录';
 
   @override
-  String get reportKindFullNoFoodHint => 'Training, body and health, day by day';
+  String get reportKindFullNoFoodHint => '训练、身体和健康，逐日记录';
 
   @override
-  String get reportKickerTraining => 'DETAILED TRAINING REPORT';
+  String get reportKickerTraining => '详细训练报告';
 
   @override
-  String get reportKickerNutrition => 'NUTRITION REPORT';
+  String get reportKickerNutrition => '营养报告';
 
   @override
-  String get reportKickerFull => 'COMPLETE REPORT';
+  String get reportKickerFull => '完整报告';
 
   @override
-  String get reportWorkoutLog => 'Workout log';
+  String get reportWorkoutLog => '训练日志';
 
   @override
-  String get reportFoodLog => 'Food log';
+  String get reportFoodLog => '饮食日志';
 
   @override
-  String get reportDayByDay => 'Day by day';
+  String get reportDayByDay => '逐日';
 
   @override
-  String get reportGoalsLabel => 'Daily goal';
+  String get reportGoalsLabel => '每日目标';
 
   @override
-  String get reportGoalsRest => 'Goal on rest days';
+  String get reportGoalsRest => '休息日目标';
 
   @override
-  String get reportKcalOnTarget => 'Days within 10 % of the calorie goal';
+  String get reportKcalOnTarget => '热量在目标 10 % 以内的天数';
 
   @override
-  String get reportProteinMet => 'Days reaching the protein goal';
+  String get reportProteinMet => '达到蛋白质目标的天数';
 
   @override
-  String get reportDailyTotals => 'Daily totals';
+  String get reportDailyTotals => '每日总计';
 
   @override
-  String get reportDateCol => 'DATE';
+  String get reportDateCol => '日期';
 
   @override
   String reportReadings(int n) {
-    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n readings', one: '1 reading');
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n 次读数', one: '1 次读数');
     return '$_temp0';
   }
 
   @override
-  String get reportHealthAvg => 'Health · daily average';
+  String get reportHealthAvg => '健康 · 每日平均';
 
   @override
-  String get reportBodyHealth => 'Body and health';
+  String get reportBodyHealth => '身体与健康';
 
   @override
-  String get reportCopyMarkdown => 'Copy as Markdown';
+  String get reportCopyMarkdown => '复制为 Markdown';
 
   @override
   String reportDetailCap(int n) {
-    return 'Detailed reports cover up to $n days, ending on the last day you chose.';
+    return '详细报告最多涵盖 $n 天，截至你选择的最后一天。';
   }
 
   @override
-  String get nutritionCopyDay => 'Copy the day';
+  String get nutritionCopyDay => '复制这一天';
 
   @override
-  String get nutritionCopyFood => 'Food only';
+  String get nutritionCopyFood => '仅饮食';
 
   @override
-  String get nutritionCopyFoodHint => 'Meals, foods, calories and macros';
+  String get nutritionCopyFoodHint => '餐次、食物、热量和宏量营养素';
 
   @override
-  String get nutritionCopyAll => 'The whole day';
+  String get nutritionCopyAll => '整天';
 
   @override
-  String get nutritionCopyAllHint => 'Also your workout, weight and health data';
+  String get nutritionCopyAllHint => '还包括训练、体重和健康数据';
+
+  @override
+  String get routineGroupHint => '分组是整理训练计划的文件夹。动作仍保留在计划中。';
+
+  @override
+  String get ramadanSuhoor => 'Suhoor';
+
+  @override
+  String get ramadanIftar => 'Iftar';
+
+  @override
+  String get ramadanMode => 'Ramadan mode';
+
+  @override
+  String get ramadanModeHint =>
+      'Fast from suhoor to iftar every day, count your fasts and the days to make up. Breakfast and dinner become Suhoor and Iftar.';
+
+  @override
+  String get ramadanTimesHint => 'Use your city\'s times and adjust them every few days.';
+
+  @override
+  String ramadanDay(int n) {
+    return 'Ramadan · day $n';
+  }
+
+  @override
+  String get ramadanUntilIftar => 'Until iftar';
+
+  @override
+  String get ramadanEatWindow => 'You can eat';
+
+  @override
+  String ramadanIftarAt(String time) {
+    return 'Iftar at $time';
+  }
+
+  @override
+  String ramadanSuhoorUntil(String time) {
+    return 'Suhoor until $time';
+  }
+
+  @override
+  String get ramadanSkippedToday => 'Not fasting today';
+
+  @override
+  String get ramadanSkippedHint => 'It counts as a day to make up';
+
+  @override
+  String ramadanFasted(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n fasts', one: '1 fast');
+    return '$_temp0';
+  }
+
+  @override
+  String ramadanOwed(int n) {
+    return '$n to make up';
+  }
+
+  @override
+  String get ramadanSkip => 'Not fasting today';
+
+  @override
+  String get ramadanSkipUndo => 'Fasting today';
+
+  @override
+  String get ramadanRestart => 'Start a new Ramadan';
+
+  @override
+  String get ramadanRestartBody => 'Your fasts and days to make up go back to zero.';
+
+  @override
+  String get trendFullView => '完整视图';
+
+  @override
+  String get trendTop => '最重的一组';
+
+  @override
+  String get trendTopAssisted => '辅助最少';
+
+  @override
+  String get trendReps => '次数最多';
+
+  @override
+  String get trendVolume => '训练量';
+
+  @override
+  String get trendTotalReps => '总次数';
+
+  @override
+  String get trendSlope => '趋势';
+
+  @override
+  String get trendFlat => '平稳';
+
+  @override
+  String trendUpMonth(String v) {
+    return '每月约增加 $v';
+  }
+
+  @override
+  String trendDownMonth(String v) {
+    return '每月约减少 $v';
+  }
+
+  @override
+  String trendUpWeek(String v) {
+    return '每周约增加 $v';
+  }
+
+  @override
+  String trendDownWeek(String v) {
+    return '每周约减少 $v';
+  }
+
+  @override
+  String get trendFlatLine => '这段时间保持平稳';
+
+  @override
+  String trendPerMonth(String v) {
+    return '$v/月';
+  }
+
+  @override
+  String trendPerWeek(String v) {
+    return '$v/周';
+  }
+
+  @override
+  String get trendLineHint => '虚线是你的趋势。在图表上滑动可查看每一天。';
+
+  @override
+  String get trendNeedMore => '在这段时间再多记录几次才能看到趋势。';
+
+  @override
+  String get muscleGoalsHint => '你希望每块肌肉做多少个高强度组。先为所有肌肉选一个等级，再逐个微调。';
+
+  @override
+  String get muscleGoalsAll => '所有肌肉';
+
+  @override
+  String get muscleLevelKeep => '维持';
+
+  @override
+  String get muscleLevelLight => '轻量';
+
+  @override
+  String get muscleLevelStandard => '标准';
+
+  @override
+  String get muscleLevelHigh => '较高';
+
+  @override
+  String get muscleLevelMax => '很高';
+
+  @override
+  String get muscleGoalsWeek => '每周';
+
+  @override
+  String get muscleGoalsMonth => '每月';
+
+  @override
+  String get muscleGoalOff => '不练';
+
+  @override
+  String get muscleGoalReset => '与全部相同';
+
+  @override
+  String get muscleGoalsEdit => '目标';
+
+  @override
+  String muscleOfGoal(String done, String goal) {
+    return '$done/$goal';
+  }
+
+  @override
+  String muscleGoalsMet(int n, int total) {
+    return '$total 块肌肉中 $n 块达标';
+  }
+
+  @override
+  String get addMusclesWidget => '添加各肌肉组数小组件';
+
+  @override
+  String get widgetHintMuscles => '本周每块肌肉的组数，以列表显示';
+
+  @override
+  String get bodyShareSetting => '体重占比';
+
+  @override
+  String get bodyShareHint => '你移动了多少体重。俯卧撑约 65 %，引体向上和深蹲 100 %。';
+
+  @override
+  String bodyShareCustom(int percent) {
+    return '自定义值 · 点按恢复为 $percent %';
+  }
+
+  @override
+  String get recoveryAdjust => '调整';
+
+  @override
+  String get recoverySpeedTitle => '你的恢复';
+
+  @override
+  String get recoverySpeedHint => '如果图上显示肌肉已恢复但仍然酸痛，请选择慢。';
+
+  @override
+  String get recoverySpeedLabel => '你恢复得多快';
+
+  @override
+  String get recoverySpeedFast => '快';
+
+  @override
+  String get recoverySpeedNormal => '正常';
+
+  @override
+  String get recoverySpeedSlow => '慢';
+
+  @override
+  String get recoveryHowItWorks =>
+      '它会计算每组的次数、这组对你有多重（与你该动作的最佳成绩相比）以及你记录的用力程度：做到力竭的一组比保留 3 次余力的一组更累，长时间的训练也需要更久才能恢复。';
+
+  @override
+  String get trendChange => '这段时间的变化';
+
+  @override
+  String get trendCount => '记录数';
+
+  @override
+  String get trendLow => '最低';
+
+  @override
+  String get dayTapHint => '点按动作或时间即可修改。';
+
+  @override
+  String get forgotEndTitle => '忘记结束了？';
+
+  @override
+  String forgotEndBody(String time) {
+    return '你的最后一组在 $time。如果你在那时就停了，请在那个时间结束训练，这样时长才正确。';
+  }
+
+  @override
+  String forgotEndAction(String time) {
+    return '在 $time 结束';
+  }
+
+  @override
+  String get suppProgressTitle => 'Supplement streak';
+
+  @override
+  String get suppProgressAll => 'All supplements';
+
+  @override
+  String get suppStreakNow => 'Streak';
+
+  @override
+  String get suppStreakBest => 'Best streak';
+
+  @override
+  String get suppThisMonth => 'This month';
+
+  @override
+  String suppDaysN(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n days', one: '1 day');
+    return '$_temp0';
+  }
+
+  @override
+  String get suppLegendAll => 'All taken';
+
+  @override
+  String get suppLegendSome => 'Some';
+
+  @override
+  String get suppLegendNone => 'Missed';
+
+  @override
+  String get suppEachOne => 'Each one, last 30 days';
+
+  @override
+  String get suppSince => 'Taking it since';
+
+  @override
+  String get suppTotalTakes => 'Times taken';
+
+  @override
+  String get suppLast30 => 'Last 30 days';
+
+  @override
+  String get suppNotDueYet => 'Nothing due yet';
+
+  @override
+  String get scanRow => 'Scan a barcode';
+
+  @override
+  String get scanRowHint => 'With GymMane Scanner';
+
+  @override
+  String get scannerTitle => 'GymMane Scanner';
+
+  @override
+  String get scannerKicker => 'Community app · not part of GymMane';
+
+  @override
+  String get scannerBody => 'Scan a barcode and it sends you the food, ready to check.';
+
+  @override
+  String get scannerBody2 => 'It looks products up online, so it lives in its own app.';
+
+  @override
+  String get scannerGet => 'Get GymMane Scanner';
+
+  @override
+  String get routeDistanceCaps => 'DISTANCE';
+
+  @override
+  String get routeSplits => 'Splits';
+
+  @override
+  String get routePaceCaps => 'PACE';
+
+  @override
+  String get routeLabel => 'Route';
+
+  @override
+  String get routeMoving => 'Moving time';
+
+  @override
+  String get routeClimb => 'Elevation gain';
+
+  @override
+  String get routeHeart => 'Avg heart rate';
+
+  @override
+  String get routeSpeed => 'Avg speed';
+
+  @override
+  String get routeEnergy => 'Calories';
+
+  @override
+  String get routeBpm => 'bpm';
+
+  @override
+  String get routeLook => 'Route style';
+
+  @override
+  String get routeLookNormal => 'Normal';
+
+  @override
+  String get routeLook3d => '3D';
+
+  @override
+  String get routeLookLed => 'LED';
+
+  @override
+  String get routeLineColor => 'Line color';
+
+  @override
+  String get importRoute => 'Import a route';
+
+  @override
+  String get importRouteHint => 'GPX or FIT · Strava, Garmin, Komoot';
+
+  @override
+  String get routeNoneFound => 'No route in that file';
+
+  @override
+  String get routeAlreadyHere => 'Those routes were already here';
+
+  @override
+  String routesAdded(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n routes added',
+      one: 'Route added',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get routeAdd => 'Add the route';
+
+  @override
+  String get routeAddHint => 'GPX or FIT from your watch, Strava or Komoot';
+
+  @override
+  String get useRuler => 'Use the ruler';
+
+  @override
+  String get aiSetting => 'Features with AI';
+
+  @override
+  String get importPasteHintNoAi => 'Paste a routine here: one shared from GymMane, JSON or CSV.';
+
+  @override
+  String get momentAddNote => 'Add a note';
+
+  @override
+  String get momentNoteTitle => 'Photo note';
+
+  @override
+  String get momentNoteHint => 'Pump, lighting, time of day…';
+
+  @override
+  String get saveChangesPickBody =>
+      'Pick the changes to keep. Next time you start the routine, it will have them.';
+
+  @override
+  String get stretchStartNow => 'Start now';
+
+  @override
+  String get stretchStartHint => 'A session with just this stretch, to log it';
+
+  @override
+  String get stretchAddToSession => 'Add to the workout';
+
+  @override
+  String get stretchAddHint => 'It goes into the workout you have open';
+
+  @override
+  String get hevyPasteRow => 'Paste a workout from Hevy';
+
+  @override
+  String get hevyPasteHint =>
+      'In Hevy, share the workout as text, copy it and paste it here. Exercises are matched to the library by name.';
+
+  @override
+  String get hevyPasteNothing => 'No sets in this text yet.';
+
+  @override
+  String get hevyImport => 'Add to history';
+
+  @override
+  String get routesBeta => 'Routes';
+
+  @override
+  String get routesBetaHint => 'Runs, rides and hikes from GPX or FIT files';
+
+  @override
+  String get routesEmpty =>
+      'Import a run, ride or hike from Strava, Garmin, Komoot or your watch (GPX or FIT) and it shows up here with its map, splits and bests.';
+
+  @override
+  String routesHomeDetail(int n, String distance) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n routes', one: '1 route');
+    return '$_temp0 this month · $distance';
+  }
+
+  @override
+  String get routeBestsCaps => 'BESTS';
+
+  @override
+  String get routeRecord => 'Record';
+
+  @override
+  String get routeLongest => 'Longest';
+
+  @override
+  String routeYourBest(String time) {
+    return 'Your best $time';
+  }
+
+  @override
+  String get widgetGlassSetting => 'See-through background';
+
+  @override
+  String get widgetGlassHint =>
+      'Lets your wallpaper show behind the widgets. On Samsung with One UI 7 or later it shows blurred.';
+
+  @override
+  String get widgetOpacity => 'Opacity';
+
+  @override
+  String get saveToMyFoods => 'Save to My foods';
+
+  @override
+  String get savedToMyFoods => 'Saved to My foods';
+
+  @override
+  String get feelTitle => 'How did it go?';
+
+  @override
+  String get feelStars => 'Rating';
+
+  @override
+  String get feelStrain => 'Effort';
+
+  @override
+  String get strainLevel1 => 'Easy';
+
+  @override
+  String get strainLevel2 => 'Comfortable';
+
+  @override
+  String get strainLevel3 => 'Hard';
+
+  @override
+  String get strainLevel4 => 'Very hard';
+
+  @override
+  String get strainLevel5 => 'All out';
+
+  @override
+  String get stickerAdd => 'Add another';
+
+  @override
+  String get inYourRoutines => 'In your routines';
+
+  @override
+  String get progEffortCap => 'Max effort';
+
+  @override
+  String nextTough(String cap) {
+    return 'same weight: last time went past $cap';
+  }
+
+  @override
+  String get colorPickTitle => 'Your colour';
+
+  @override
+  String get colorPickUse => 'Use this colour';
+
+  @override
+  String get tplCalisPush => '5-level bodyweight push progression from negatives to one-arm push-ups';
+
+  @override
+  String get tplCalisPull => 'Warm-up plus 5 levels from rows and hangs to strict pull-ups';
+
+  @override
+  String get tplCalisSquat => 'Warm-up plus 5 levels from deep squats to unassisted pistol squats';
+
+  @override
+  String get holdToFinish => 'Hold to finish';
+
+  @override
+  String get arrangeAction => 'Arrange';
+
+  @override
+  String get arrangeTitle => 'Arrange this routine';
+
+  @override
+  String get arrangeSpread => 'Spread the muscles';
+
+  @override
+  String get arrangeSpreadHint => 'Reorders so the same muscle doesn\'t come twice in a row';
+
+  @override
+  String get arrangePair => 'Make supersets';
+
+  @override
+  String get arrangePairHint => 'Links back-to-back exercises that share no muscle';
+
+  @override
+  String get arrangeSpreadDone => 'Routine reordered';
+
+  @override
+  String arrangePairDone(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n supersets made',
+      one: '1 superset made',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get arrangeNothing => 'Already in good order';
+
+  @override
+  String get wearHeartLive => 'Heart rate during workouts';
+
+  @override
+  String bpReadings(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n readings',
+      one: '1 reading',
+      zero: 'No readings yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get bpNormal => 'Normal';
+
+  @override
+  String get bpElevated => 'Elevated';
+
+  @override
+  String get bpStage1 => 'High · stage 1';
+
+  @override
+  String get bpStage2 => 'High · stage 2';
+
+  @override
+  String get bpCrisis => 'Very high';
+
+  @override
+  String get bpInNormal => 'Normal readings';
+
+  @override
+  String bpShare(int a, int b) {
+    return '$a of $b';
+  }
+
+  @override
+  String get bpAvgPulse => 'Average pulse';
+
+  @override
+  String get bpGuide => 'Categories follow the AHA guide: normal is under 120/80.';
+
+  @override
+  String get bpEmpty =>
+      'Log your blood pressure and you\'ll see it here: the latest reading, how it changes and every entry.';
+
+  @override
+  String get bpDeleteTitle => 'Delete this reading?';
+
+  @override
+  String get historyAsRoutine => 'Save as a routine';
+
+  @override
+  String get historyAllWarmup => 'Mark all as warm-up';
+
+  @override
+  String get historyUnmarkWarmup => 'Undo warm-up';
+
+  @override
+  String get openExerciseSettings => 'Exercise settings';
+
+  @override
+  String get suppOrderTitle => 'Order supplements';
+
+  @override
+  String get suppOrderHint => 'Drag them into the order you take them.';
+
+  @override
+  String get suppOrderByTime => 'Sort by time';
+
+  @override
+  String suppHistoryTitle(String date) {
+    return 'Taken every day since $date?';
+  }
+
+  @override
+  String suppHistoryBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Ticks the $count days it was due, so your stats start with your history.',
+      one: 'Ticks the 1 day it was due, so your stats start with your history.',
+    );
+    return '$_temp0 You can untick any day later.';
+  }
+
+  @override
+  String get suppHistoryYes => 'Tick them';
+
+  @override
+  String get suppHistoryNo => 'Start empty';
+
+  @override
+  String suppHistoryDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days ticked',
+      one: '1 day ticked',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get hcSection => 'Health Connect';
+
+  @override
+  String get hcFoodWrite => 'Save your meals';
+
+  @override
+  String get hcFoodWriteHint =>
+      'Each food you log goes to Health Connect with its calories and nutrients, so other apps count it too. Also sends the last 30 days.';
+
+  @override
+  String get monthlyAvgTitle => 'Monthly average';
+
+  @override
+  String get yearlyAvgTitle => 'Yearly average';
+
+  @override
+  String get weightDeleteTitle => 'Delete this weigh-in?';
+
+  @override
+  String get filterPinHint => 'Hold a filter to pin it to the bar';
+
+  @override
+  String get filterUnpinned => 'Unpinned from the bar';
+
+  @override
+  String get voicePointStart =>
+      'When you start, it tells you the first set. If you don\'t rest, it tells you the next one right away.';
+
+  @override
+  String get dayStartSetting => 'Day starts';
+
+  @override
+  String get dayStartMidnight => 'Midnight';
+
+  @override
+  String get dayStartHint =>
+      'Anything you log before this time (workouts, meals, water) counts for the day before. Handy if you go to bed late.';
+
+  @override
+  String get voiceLangLabel => 'Voice language';
+
+  @override
+  String get voiceLangSame => 'Same as the app';
+
+  @override
+  String get voiceLangHint => 'It can differ from the app\'s';
+
+  @override
+  String platesFrom(String gym) {
+    return 'Plates at $gym';
+  }
+
+  @override
+  String get platesStandard => 'Standard plates';
+
+  @override
+  String get platesSetYours => 'Set yours';
+
+  @override
+  String get progScheme => 'Set scheme';
+
+  @override
+  String get progSchemeStraight => 'Straight';
+
+  @override
+  String get progSchemeTop => 'Top set';
+
+  @override
+  String get progSchemePyramid => 'Pyramid';
+
+  @override
+  String get progSchemeTopHint => 'One heavy set, then lighter ones. The heavy one decides when to go up.';
+
+  @override
+  String get progSchemePyramidHint =>
+      'Each set lighter with 2 more reps. The first one decides when to go up.';
+
+  @override
+  String get progSchemeDrop => 'Lighter sets';
+
+  @override
+  String get progSchemeNext => 'Next time';
+
+  @override
+  String get shareInstagramStory => 'Share to your Instagram story';
+
+  @override
+  String get progWave => '5/3/1';
+
+  @override
+  String get progWaveHint =>
+      '4 weeks: 5s, 3s, 5/3/1 and a light one, on a training max. Hit the last set and it goes up.';
+
+  @override
+  String get progWaveTm => 'Training max';
+
+  @override
+  String get progWaveStep => 'Up each cycle';
+
+  @override
+  String get progWaveExtra => 'Light extra sets';
+
+  @override
+  String get progWaveFail => 'Missed it? Lower by';
+
+  @override
+  String progWaveWeek(int n) {
+    return 'Week $n of 4';
+  }
+
+  @override
+  String get progWaveNoTm => 'Set your training max to start: about 90 % of your best single.';
+
+  @override
+  String nextWave(int n) {
+    return 'week $n of 4 · last set, all you can';
+  }
+
+  @override
+  String get nextWaveLight => 'light week: the cycle closes here';
+
+  @override
+  String repOfN(int n, int total) {
+    return 'Rep $n of $total';
+  }
+
+  @override
+  String get repHold => 'Hold each rep';
+
+  @override
+  String get repHoldHint => 'For rehab and control';
+
+  @override
+  String get repHoldOn => 'Counts every hold for you';
+
+  @override
+  String startRepHold(int reps, int s) {
+    return 'Start · $reps × $s s';
+  }
+
+  @override
+  String get rampUsed => 'Your automatic warm-ups use it';
+
+  @override
+  String get rampAdd => 'Add step';
+
+  @override
+  String rampStep(int n) {
+    return 'Warm-up step $n';
+  }
+
+  @override
+  String get rampPct => 'Of your working weight';
+
+  @override
+  String get rampReps => 'Reps';
+
+  @override
+  String get rampRemove => 'Remove step';
+
+  @override
+  String get rampReset => 'Back to the usual ramp';
+
+  @override
+  String get detailTargetPectoralisMajor => 'Pectoralis major';
+
+  @override
+  String get detailTargetPectoralisMajorClavicular => 'Pectoralis major (clavicular part)';
+
+  @override
+  String get detailTargetPectoralisMajorSternocostal => 'Pectoralis major (sternocostal part)';
+
+  @override
+  String get detailTargetPectoralisMajorAbdominal => 'Pectoralis major (abdominal part)';
+
+  @override
+  String get detailTargetPectoralisMinor => 'Pectoralis minor';
+
+  @override
+  String get detailTargetDeltoidAnterior => 'Anterior deltoid';
+
+  @override
+  String get detailTargetDeltoidLateral => 'Lateral deltoid';
+
+  @override
+  String get detailTargetDeltoidPosterior => 'Posterior deltoid';
+
+  @override
+  String get detailTargetTrapeziusUpper => 'Upper trapezius';
+
+  @override
+  String get detailTargetTrapeziusMiddle => 'Middle trapezius';
+
+  @override
+  String get detailTargetTrapeziusLower => 'Lower trapezius';
+
+  @override
+  String get detailTargetSerratusAnterior => 'Serratus anterior';
+
+  @override
+  String get detailTargetRhomboids => 'Rhomboids';
+
+  @override
+  String get detailTargetRhomboidMajor => 'Rhomboid major';
+
+  @override
+  String get detailTargetRhomboidMinor => 'Rhomboid minor';
+
+  @override
+  String get detailTargetLevatorScapulae => 'Levator scapulae';
+
+  @override
+  String get detailTargetLatissimusDorsi => 'Latissimus dorsi';
+
+  @override
+  String get detailTargetTeresMajor => 'Teres major';
+
+  @override
+  String get detailTargetSupraspinatus => 'Supraspinatus';
+
+  @override
+  String get detailTargetInfraspinatus => 'Infraspinatus';
+
+  @override
+  String get detailTargetTeresMinor => 'Teres minor';
+
+  @override
+  String get detailTargetSubscapularis => 'Subscapularis';
+
+  @override
+  String get detailTargetBicepsBrachii => 'Biceps brachii';
+
+  @override
+  String get detailTargetBicepsBrachiiLong => 'Biceps brachii (long head)';
+
+  @override
+  String get detailTargetBicepsBrachiiShort => 'Biceps brachii (short head)';
+
+  @override
+  String get detailTargetBrachialis => 'Brachialis';
+
+  @override
+  String get detailTargetBrachioradialis => 'Brachioradialis';
+
+  @override
+  String get detailTargetTricepsBrachii => 'Triceps brachii';
+
+  @override
+  String get detailTargetTricepsBrachiiLong => 'Triceps brachii (long head)';
+
+  @override
+  String get detailTargetTricepsBrachiiLateral => 'Triceps brachii (lateral head)';
+
+  @override
+  String get detailTargetTricepsBrachiiMedial => 'Triceps brachii (medial head)';
+
+  @override
+  String get detailTargetAnconeus => 'Anconeus';
+
+  @override
+  String get detailTargetForearmPronators => 'Forearm pronators';
+
+  @override
+  String get detailTargetPronatorTeres => 'Pronator teres';
+
+  @override
+  String get detailTargetPronatorQuadratus => 'Pronator quadratus';
+
+  @override
+  String get detailTargetForearmSupinators => 'Forearm supinators';
+
+  @override
+  String get detailTargetSupinator => 'Supinator';
+
+  @override
+  String get detailTargetWristFlexors => 'Wrist flexors';
+
+  @override
+  String get detailTargetFlexorCarpiRadialis => 'Flexor carpi radialis';
+
+  @override
+  String get detailTargetFlexorCarpiUlnaris => 'Flexor carpi ulnaris';
+
+  @override
+  String get detailTargetPalmarisLongus => 'Palmaris longus';
+
+  @override
+  String get detailTargetWristExtensors => 'Wrist extensors';
+
+  @override
+  String get detailTargetExtensorCarpiRadialisLongus => 'Extensor carpi radialis longus';
+
+  @override
+  String get detailTargetExtensorCarpiRadialisBrevis => 'Extensor carpi radialis brevis';
+
+  @override
+  String get detailTargetExtensorCarpiUlnaris => 'Extensor carpi ulnaris';
+
+  @override
+  String get detailTargetExtrinsicFingerFlexors => 'Extrinsic finger flexors';
+
+  @override
+  String get detailTargetFlexorDigitorumSuperficialis => 'Flexor digitorum superficialis';
+
+  @override
+  String get detailTargetFlexorDigitorumProfundus => 'Flexor digitorum profundus';
+
+  @override
+  String get detailTargetFlexorPollicisLongus => 'Flexor pollicis longus';
+
+  @override
+  String get detailTargetExtrinsicFingerExtensors => 'Extrinsic finger extensors';
+
+  @override
+  String get detailTargetExtensorDigitorum => 'Extensor digitorum';
+
+  @override
+  String get detailTargetExtensorIndicis => 'Extensor indicis';
+
+  @override
+  String get detailTargetExtensorDigitiMinimi => 'Extensor digiti minimi';
+
+  @override
+  String get detailTargetExtensorPollicisLongus => 'Extensor pollicis longus';
+
+  @override
+  String get detailTargetExtensorPollicisBrevis => 'Extensor pollicis brevis';
+
+  @override
+  String get detailTargetThenarMuscles => 'Thenar muscles';
+
+  @override
+  String get detailTargetHypothenarMuscles => 'Hypothenar muscles';
+
+  @override
+  String get detailTargetHandInterossei => 'Hand interossei';
+
+  @override
+  String get detailTargetHandLumbricals => 'Hand lumbricals';
+
+  @override
+  String get detailTargetAdductorPollicis => 'Adductor pollicis';
+
+  @override
+  String get detailTargetRectusAbdominis => 'Rectus abdominis';
+
+  @override
+  String get detailTargetAbdominalObliques => 'Abdominal obliques';
+
+  @override
+  String get detailTargetExternalOblique => 'External oblique';
+
+  @override
+  String get detailTargetInternalOblique => 'Internal oblique';
+
+  @override
+  String get detailTargetTransversusAbdominis => 'Transversus abdominis';
+
+  @override
+  String get detailTargetErectorSpinae => 'Erector spinae';
+
+  @override
+  String get detailTargetIliocostalis => 'Iliocostalis (erector spinae column)';
+
+  @override
+  String get detailTargetLongissimus => 'Longissimus (erector spinae column)';
+
+  @override
+  String get detailTargetSpinalis => 'Spinalis (erector spinae column)';
+
+  @override
+  String get detailTargetLumbarMultifidus => 'Lumbar multifidus';
+
+  @override
+  String get detailTargetSemispinalisThoracis => 'Semispinalis thoracis';
+
+  @override
+  String get detailTargetQuadratusLumborum => 'Quadratus lumborum';
+
+  @override
+  String get detailTargetQuadriceps => 'Quadriceps';
+
+  @override
+  String get detailTargetVasti => 'Vasti';
+
+  @override
+  String get detailTargetRectusFemoris => 'Rectus femoris';
+
+  @override
+  String get detailTargetVastusLateralis => 'Vastus lateralis';
+
+  @override
+  String get detailTargetVastusMedialis => 'Vastus medialis';
+
+  @override
+  String get detailTargetVastusIntermedius => 'Vastus intermedius';
+
+  @override
+  String get detailTargetHipExtendingHamstrings => 'Hip-extending hamstrings';
+
+  @override
+  String get detailTargetKneeFlexingHamstrings => 'Knee-flexing hamstrings';
+
+  @override
+  String get detailTargetBicepsFemorisLong => 'Biceps femoris (long head)';
+
+  @override
+  String get detailTargetBicepsFemorisShort => 'Biceps femoris (short head)';
+
+  @override
+  String get detailTargetSemitendinosus => 'Semitendinosus';
+
+  @override
+  String get detailTargetSemimembranosus => 'Semimembranosus';
+
+  @override
+  String get detailTargetGluteusMaximus => 'Gluteus maximus';
+
+  @override
+  String get detailTargetGluteusMedius => 'Gluteus medius';
+
+  @override
+  String get detailTargetGluteusMinimus => 'Gluteus minimus';
+
+  @override
+  String get detailTargetGlutealAbductors => 'Gluteal abductors';
+
+  @override
+  String get detailTargetTricepsSurae => 'Triceps surae';
+
+  @override
+  String get detailTargetGastrocnemiusMedial => 'Gastrocnemius (medial head)';
+
+  @override
+  String get detailTargetGastrocnemiusLateral => 'Gastrocnemius (lateral head)';
+
+  @override
+  String get detailTargetSoleus => 'Soleus';
+
+  @override
+  String get detailRegionChest => 'Chest';
+
+  @override
+  String get detailRegionShoulders => 'Shoulders and upper back';
+
+  @override
+  String get detailRegionArms => 'Arms and hands';
+
+  @override
+  String get detailRegionTrunk => 'Trunk and spine';
+
+  @override
+  String get detailRegionLegs => 'Glutes and legs';
+
+  @override
+  String get detailTargets => 'Muscles in detail';
+
+  @override
+  String get detailSets => 'Muscles in detail';
+
+  @override
+  String get detailEmptySelection => 'None yet';
+
+  @override
+  String get detailSearchTargets => 'Search muscles';
+
+  @override
+  String get detailClear => 'Clear all';
+
+  @override
+  String get detailReset => 'Restore default';
+
+  @override
+  String get detailCreate => 'Your own label';
+
+  @override
+  String get detailLabelName => 'New label';
+
+  @override
+  String get detailDuplicateLabel => 'That name is already in use';
+
+  @override
+  String get detailUnavailable => 'Removed label';
+
+  @override
+  String get detailExplain => 'A set counts for every muscle it works.';
+
+  @override
+  String get detailAnatomy => 'Muscles';
+
+  @override
+  String get detailGroups => 'Groups';
+
+  @override
+  String get detailCustom => 'Your labels';
+
+  @override
+  String get detailNoSets => 'No sets in this period yet';
+
+  @override
+  String get detailNoAssigned => 'Edit your exercises to sort these sets';
+
+  @override
+  String get detailShowZero => 'Show untrained ones';
+
+  @override
+  String get detailZero => 'No sets';
+
+  @override
+  String get detailTargetNeckFlexors => 'Neck flexors';
+
+  @override
+  String get detailTargetNeckExtensors => 'Neck extensors';
+
+  @override
+  String get detailTargetNeckLateralFlexors => 'Neck lateral flexors';
+
+  @override
+  String get detailTargetSternocleidomastoid => 'Sternocleidomastoid';
+
+  @override
+  String get detailTargetScaleneAnterior => 'Anterior scalene';
+
+  @override
+  String get detailTargetScaleneMiddle => 'Middle scalene';
+
+  @override
+  String get detailTargetScalenePosterior => 'Posterior scalene';
+
+  @override
+  String get detailTargetLongusColli => 'Longus colli';
+
+  @override
+  String get detailTargetLongusCapitis => 'Longus capitis';
+
+  @override
+  String get detailTargetSpleniusCapitis => 'Splenius capitis';
+
+  @override
+  String get detailTargetSpleniusCervicis => 'Splenius cervicis';
+
+  @override
+  String get detailTargetSemispinalisCapitis => 'Semispinalis capitis';
+
+  @override
+  String get detailTargetSemispinalisCervicis => 'Semispinalis cervicis';
+
+  @override
+  String get detailTargetCervicalMultifidus => 'Cervical multifidus';
+
+  @override
+  String get detailTargetHipAdductors => 'Hip adductors';
+
+  @override
+  String get detailTargetAdductorMagnus => 'Adductor magnus';
+
+  @override
+  String get detailTargetAdductorMagnusAdductor => 'Adductor magnus (adductor part)';
+
+  @override
+  String get detailTargetAdductorMagnusIschiocondylar => 'Adductor magnus (ischiocondylar part)';
+
+  @override
+  String get detailTargetAdductorLongus => 'Adductor longus';
+
+  @override
+  String get detailTargetAdductorBrevis => 'Adductor brevis';
+
+  @override
+  String get detailTargetGracilis => 'Gracilis';
+
+  @override
+  String get detailTargetPectineus => 'Pectineus';
+
+  @override
+  String get detailTargetHipFlexors => 'Hip flexors';
+
+  @override
+  String get detailTargetIliopsoas => 'Iliopsoas';
+
+  @override
+  String get detailTargetIliacus => 'Iliacus';
+
+  @override
+  String get detailTargetPsoasMajor => 'Psoas major';
+
+  @override
+  String get detailTargetSartorius => 'Sartorius';
+
+  @override
+  String get detailTargetTensorFasciaeLatae => 'Tensor fasciae latae';
+
+  @override
+  String get detailTargetDeepHipRotators => 'Deep hip rotators';
+
+  @override
+  String get detailTargetPiriformis => 'Piriformis';
+
+  @override
+  String get detailTargetObturatorInternus => 'Obturator internus';
+
+  @override
+  String get detailTargetObturatorExternus => 'Obturator externus';
+
+  @override
+  String get detailTargetGemellusSuperior => 'Superior gemellus';
+
+  @override
+  String get detailTargetGemellusInferior => 'Inferior gemellus';
+
+  @override
+  String get detailTargetQuadratusFemoris => 'Quadratus femoris';
+
+  @override
+  String get detailTargetAnkleDorsiflexors => 'Ankle dorsiflexors';
+
+  @override
+  String get detailTargetLateralFibularis => 'Lateral fibularis muscles';
+
+  @override
+  String get detailTargetTibialisAnterior => 'Tibialis anterior';
+
+  @override
+  String get detailTargetTibialisPosterior => 'Tibialis posterior';
+
+  @override
+  String get detailTargetFibularisLongus => 'Fibularis longus';
+
+  @override
+  String get detailTargetFibularisBrevis => 'Fibularis brevis';
+
+  @override
+  String get detailTargetFibularisTertius => 'Fibularis tertius';
+
+  @override
+  String get detailTargetExtrinsicToeFlexors => 'Extrinsic toe flexors';
+
+  @override
+  String get detailTargetExtrinsicToeExtensors => 'Extrinsic toe extensors';
+
+  @override
+  String get detailTargetFlexorHallucisLongus => 'Flexor hallucis longus';
+
+  @override
+  String get detailTargetFlexorDigitorumLongus => 'Flexor digitorum longus';
+
+  @override
+  String get detailTargetExtensorHallucisLongus => 'Extensor hallucis longus';
+
+  @override
+  String get detailTargetExtensorDigitorumLongus => 'Extensor digitorum longus';
+
+  @override
+  String get detailTargetIntrinsicFootMuscles => 'Intrinsic foot muscles';
+
+  @override
+  String get detailTargetAbductorHallucis => 'Abductor hallucis';
+
+  @override
+  String get detailTargetFlexorHallucisBrevis => 'Flexor hallucis brevis';
+
+  @override
+  String get detailTargetAdductorHallucis => 'Adductor hallucis';
+
+  @override
+  String get detailTargetAbductorDigitiMinimiFoot => 'Abductor digiti minimi (foot)';
+
+  @override
+  String get detailTargetFlexorDigitiMinimiBrevisFoot => 'Flexor digiti minimi brevis (foot)';
+
+  @override
+  String get detailTargetFlexorDigitorumBrevis => 'Flexor digitorum brevis';
+
+  @override
+  String get detailTargetQuadratusPlantae => 'Quadratus plantae';
+
+  @override
+  String get detailTargetFootLumbricals => 'Foot lumbricals';
+
+  @override
+  String get detailTargetPlantarInterossei => 'Plantar interossei';
+
+  @override
+  String get detailTargetDorsalFootInterossei => 'Dorsal foot interossei';
+
+  @override
+  String get detailTargetExtensorDigitorumBrevis => 'Extensor digitorum brevis';
+
+  @override
+  String get detailTargetExtensorHallucisBrevis => 'Extensor hallucis brevis';
+
+  @override
+  String get detailRegionNeck => 'Neck';
+
+  @override
+  String get detailRegionHip => 'Hip';
+
+  @override
+  String get detailRegionFoot => 'Lower leg and foot';
+
+  @override
+  String get detailNoMatches => 'Nothing found';
+
+  @override
+  String get detailSelected => 'Selected';
+
+  @override
+  String get detailTargetGastrocnemius => 'Gastrocnemius';
+
+  @override
+  String get detailManageLabel => 'Rename or delete';
+
+  @override
+  String get detailDeleteLabel => 'Delete label?';
+
+  @override
+  String detailDeleteLabelBody(String name) {
+    return '$name is removed from every exercise that uses it. Your workouts stay as they are.';
+  }
+
+  @override
+  String detailCustomName(String name) {
+    return '$name (yours)';
+  }
+
+  @override
+  String detailDuplicateName(String name, String index) {
+    return '$name ($index)';
+  }
+
+  @override
+  String get detailLabelHint => 'Grip, mobility…';
+
+  @override
+  String detailCreateNamed(String name) {
+    return 'Add “$name”';
+  }
+
+  @override
+  String detailUnclassifiedSets(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count sets have no detail yet.',
+      one: '1 set has no detail yet.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get healthPickHintIos =>
+      'Pick what to bring from Apple Health. It\'s only read, and it never leaves your phone.';
+
+  @override
+  String get hrStrapSearching => 'Looking for monitors nearby…';
+
+  @override
+  String get hrStrapNone => 'No monitor found. Put it on and try again.';
+
+  @override
+  String get setMoveHint => 'Hold its number to move it';
+
+  @override
+  String seeAllCount(int n) {
+    return 'See all $n';
+  }
+
+  @override
+  String get measureChart => 'Chart';
+
+  @override
+  String get measureChartsOver => 'Change over';
+
+  @override
+  String get dotsFromWorkouts => 'From your workouts';
+
+  @override
+  String get dotsUseLifts => 'Use these lifts';
+
+  @override
+  String get weekOlder => 'Previous week';
+
+  @override
+  String get weekNewer => 'Next week';
+
+  @override
+  String get ingredientNew => 'Create ingredient';
+
+  @override
+  String get ingredientNewHint => 'Type its name and numbers';
+
+  @override
+  String get ingredientSave => 'Save to my foods too';
+
+  @override
+  String get ingredientSaveHint => 'So you can use it again';
+
+  @override
+  String get ingredientEdit => 'Edit ingredient';
+
+  @override
+  String get addMonthWidget => 'Add month widget';
+
+  @override
+  String get widgetHintMonth => 'The days you trained this month';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).
@@ -8955,6 +10789,9 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get muscleMap => '肌肉地圖';
+
+  @override
+  String get bodyMap => '身體圖';
 
   @override
   String get days7 => '7 天';
@@ -10202,9 +12039,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   }
 
   @override
-  String get aboutBlurb => '由訓練者為訓練者打造。';
-
-  @override
   String get freeForever => '永久免費';
 
   @override
@@ -10622,6 +12456,15 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get supersetHint => '連接的動作之間不休息，直接進入下一個動作。';
+
+  @override
+  String get jumpSet => '跳組';
+
+  @override
+  String get jumpSetHint => '每個串聯動作之後也休息，然後再做下一個。';
+
+  @override
+  String get jumpSetLink => '設為跳組';
 
   @override
   String get aiRoutine => 'AI 課表';
@@ -11703,7 +13546,7 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get manualDurationUnset => '新增時長';
 
   @override
-  String get stravaRow => '匯出到 Strava（測試版）';
+  String get stravaRow => '匯出到 Strava';
 
   @override
   String get stravaBeta => '測試版';
@@ -16123,9 +17966,6 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
   String get autoBackupMerged => '其他裝置上的變更已同步';
 
   @override
-  String get autoBackupSyncHint => '用 Syncthing 共用這個資料夾，每台裝置都會取回其他裝置留在這裡的內容。合併時絕不會刪除任何東西。';
-
-  @override
   String get webPhoneFolder => '共用資料夾';
 
   @override
@@ -16520,4 +18360,546 @@ class AppLocalizationsZhHant extends AppLocalizationsZh {
 
   @override
   String get bpPulseAdd => '+ 脈搏';
+
+  @override
+  String get autoHold => '計時組連續進行';
+
+  @override
+  String get autoHoldHint => '休息結束後，下一個計時組自動開始';
+
+  @override
+  String get recoveryTitle => '恢復';
+
+  @override
+  String get recoverySettingHint => '桑拿、冷水和呼吸，與重量訓練分開';
+
+  @override
+  String get recoveryKindSauna => '桑拿';
+
+  @override
+  String get recoveryKindCold => '冷水浴';
+
+  @override
+  String get recoveryKindContrast => '冷熱交替';
+
+  @override
+  String get recoveryKindBreath => '呼吸';
+
+  @override
+  String get recoveryDescSauna => '時間、溫度和輪數';
+
+  @override
+  String get recoveryDescCold => '冰浴或冷水淋浴';
+
+  @override
+  String get recoveryDescContrast => '冷熱交替，一輪接一輪';
+
+  @override
+  String get recoveryDescBreath => '有引導，讓一切慢下來';
+
+  @override
+  String get recoveryThisWeek => '本週';
+
+  @override
+  String get recoveryHeat => '熱';
+
+  @override
+  String get recoveryCold => '冷';
+
+  @override
+  String get recoveryLog => '記錄';
+
+  @override
+  String get recoveryRecent => '最近';
+
+  @override
+  String get recoveryEmpty => '還沒有記錄。記錄一次桑拿、冷水浴或幾分鐘呼吸練習：它與訓練分開保存。';
+
+  @override
+  String get recoveryMinutes => '分鐘';
+
+  @override
+  String get recoveryTemp => '溫度';
+
+  @override
+  String get recoveryRounds => '輪數';
+
+  @override
+  String get recoveryAdd => '新增';
+
+  @override
+  String get recoveryNoteHint => '感覺如何？（選填）';
+
+  @override
+  String get recoveryTimer => '計時';
+
+  @override
+  String get recoveryTimerStop => '停止';
+
+  @override
+  String get recoveryDeleteTitle => '刪除這筆記錄？';
+
+  @override
+  String recoveryRoundsCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n 輪', one: '1 輪');
+    return '$_temp0';
+  }
+
+  @override
+  String recoveryHomeDetail(int min) {
+    return '本週 $min 分鐘';
+  }
+
+  @override
+  String get breathIn => '吸氣';
+
+  @override
+  String get breathHold => '屏住';
+
+  @override
+  String get breathOut => '呼氣';
+
+  @override
+  String get breathRest => '休息';
+
+  @override
+  String get breathBox => '方塊';
+
+  @override
+  String get breathRelax => '放鬆';
+
+  @override
+  String get breathEven => '均勻';
+
+  @override
+  String get breathStart => '開始';
+
+  @override
+  String get breathAgain => '再來';
+
+  @override
+  String get breathDone => '完成';
+
+  @override
+  String get recoveryGoal => '目標';
+
+  @override
+  String get recoveryRest => '休息';
+
+  @override
+  String get recoveryStart => '開始計時';
+
+  @override
+  String get recoveryJustLog => '不計時直接記錄';
+
+  @override
+  String recoveryRoundOf(int n, int total) {
+    return '第 $n 輪，共 $total 輪';
+  }
+
+  @override
+  String get recoveryPause => '暫停';
+
+  @override
+  String get recoveryResume => '繼續';
+
+  @override
+  String get recoveryNext => '下一步';
+
+  @override
+  String get recoveryFinish => '結束';
+
+  @override
+  String get recoveryOvertime => '超時';
+
+  @override
+  String get recoveryFeel => '感覺如何？';
+
+  @override
+  String get recoveryFeelLow => '更差';
+
+  @override
+  String get recoveryFeelHigh => '更好';
+
+  @override
+  String get recoveryGoalHeat => '熱的目標（每週分鐘）';
+
+  @override
+  String get recoveryGoalCold => '冷的目標（每週分鐘）';
+
+  @override
+  String recoveryOfGoal(int min) {
+    return '本週目標 $min 分鐘';
+  }
+
+  @override
+  String recoveryBestCold(String time) {
+    return '最長冷水：$time';
+  }
+
+  @override
+  String recoveryBestHold(String time) {
+    return '最長屏息：$time';
+  }
+
+  @override
+  String get recoveryMobility => '活動度與伸展';
+
+  @override
+  String get recoveryMobilityHint => '在動作庫中開啟伸展';
+
+  @override
+  String get recoveryTipTitle => '開始之前';
+
+  @override
+  String get recoveryTipBody => '多喝水，感到頭暈就出來，不要獨自進行高強度冷水。如果有心臟或血壓問題，請先諮詢醫師。';
+
+  @override
+  String get recoveryTipOk => '知道了';
+
+  @override
+  String get breathRetention => '屏息';
+
+  @override
+  String breathRetentionHow(int breaths, int rounds) {
+    return '深呼吸 $breaths 次，然後呼氣並在舒適的範圍內屏住。$rounds 輪。';
+  }
+
+  @override
+  String get breathRetentionSafe => '坐著或躺著進行，絕不要在水中或開車時進行。';
+
+  @override
+  String get breathFast => '深呼吸';
+
+  @override
+  String get breathHoldOut => '呼氣並屏住';
+
+  @override
+  String get breathRelease => '呼吸';
+
+  @override
+  String get breathRecover => '吸氣並屏住';
+
+  @override
+  String get bodyLoadSetting => '計入體重';
+
+  @override
+  String get bodyLoadSettingHint => '訓練量使用你當天的體重加上額外負重（輔助動作減去輔助）。紀錄仍按額外負重計算。';
+
+  @override
+  String get lengthUnitsLabel => '身體圍度';
+
+  @override
+  String get workoutFullView => '完整檢視';
+
+  @override
+  String routineRepeatTag(int n, int total) {
+    return '第 $n 塊，共 $total 塊';
+  }
+
+  @override
+  String get routineAddAgain => '再次新增';
+
+  @override
+  String get routineAddAgainHint => '在本次訓練稍後再做一次，有自己的組';
+
+  @override
+  String get routineAddedAgain => '已再次新增到最後';
+
+  @override
+  String get routineAddedAgainHint => '拖到你做它的位置';
+
+  @override
+  String get restGlowSetting => '休息結束時亮光';
+
+  @override
+  String get restGlowHint => '休息結束時螢幕邊緣會發光，即使聽不到提示音也能注意到';
+
+  @override
+  String bodyweightRatio(String x) {
+    return '你的預估 1RM 是體重的 $x×';
+  }
+
+  @override
+  String get healthAddReading => '新增讀數';
+
+  @override
+  String get healthFromYours => '來自 Health Connect 和你自己的讀數 · 最近 30 天';
+
+  @override
+  String get reportKindSummary => '概覽';
+
+  @override
+  String get reportKindSummaryHint => '一眼看清這段時間：總計、紀錄和平均值';
+
+  @override
+  String get reportKindTraining => '訓練';
+
+  @override
+  String get reportKindTrainingHint => '給教練：每次訓練及其組數、RPE 和備註';
+
+  @override
+  String get reportKindNutrition => '營養';
+
+  @override
+  String get reportKindNutritionHint => '給營養師：目標、每日總計和每一餐';
+
+  @override
+  String get reportKindFull => '全部';
+
+  @override
+  String get reportKindFullHint => '訓練、營養、身體和健康，逐日記錄';
+
+  @override
+  String get reportKindFullNoFoodHint => '訓練、身體和健康，逐日記錄';
+
+  @override
+  String get reportKickerTraining => '詳細訓練報告';
+
+  @override
+  String get reportKickerNutrition => '營養報告';
+
+  @override
+  String get reportKickerFull => '完整報告';
+
+  @override
+  String get reportWorkoutLog => '訓練日誌';
+
+  @override
+  String get reportFoodLog => '飲食日誌';
+
+  @override
+  String get reportDayByDay => '逐日';
+
+  @override
+  String get reportGoalsLabel => '每日目標';
+
+  @override
+  String get reportGoalsRest => '休息日目標';
+
+  @override
+  String get reportKcalOnTarget => '熱量在目標 10 % 以內的天數';
+
+  @override
+  String get reportProteinMet => '達到蛋白質目標的天數';
+
+  @override
+  String get reportDailyTotals => '每日總計';
+
+  @override
+  String get reportDateCol => '日期';
+
+  @override
+  String reportReadings(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n 次讀數', one: '1 次讀數');
+    return '$_temp0';
+  }
+
+  @override
+  String get reportHealthAvg => '健康 · 每日平均';
+
+  @override
+  String get reportBodyHealth => '身體與健康';
+
+  @override
+  String get reportCopyMarkdown => '複製為 Markdown';
+
+  @override
+  String reportDetailCap(int n) {
+    return '詳細報告最多涵蓋 $n 天，截至你選擇的最後一天。';
+  }
+
+  @override
+  String get nutritionCopyDay => '複製這一天';
+
+  @override
+  String get nutritionCopyFood => '僅飲食';
+
+  @override
+  String get nutritionCopyFoodHint => '餐次、食物、熱量和巨量營養素';
+
+  @override
+  String get nutritionCopyAll => '整天';
+
+  @override
+  String get nutritionCopyAllHint => '還包括訓練、體重和健康資料';
+
+  @override
+  String get routineGroupHint => '分組是整理訓練計畫的資料夾。動作仍保留在計畫中。';
+
+  @override
+  String get trendFullView => '完整檢視';
+
+  @override
+  String get trendTop => '最重的一組';
+
+  @override
+  String get trendTopAssisted => '輔助最少';
+
+  @override
+  String get trendReps => '次數最多';
+
+  @override
+  String get trendVolume => '訓練量';
+
+  @override
+  String get trendTotalReps => '總次數';
+
+  @override
+  String get trendSlope => '趨勢';
+
+  @override
+  String get trendFlat => '平穩';
+
+  @override
+  String trendUpMonth(String v) {
+    return '每月約增加 $v';
+  }
+
+  @override
+  String trendDownMonth(String v) {
+    return '每月約減少 $v';
+  }
+
+  @override
+  String trendUpWeek(String v) {
+    return '每週約增加 $v';
+  }
+
+  @override
+  String trendDownWeek(String v) {
+    return '每週約減少 $v';
+  }
+
+  @override
+  String get trendFlatLine => '這段時間保持平穩';
+
+  @override
+  String trendPerMonth(String v) {
+    return '$v/月';
+  }
+
+  @override
+  String trendPerWeek(String v) {
+    return '$v/週';
+  }
+
+  @override
+  String get trendLineHint => '虛線是你的趨勢。在圖表上滑動可查看每一天。';
+
+  @override
+  String get trendNeedMore => '在這段時間再多記錄幾次才能看到趨勢。';
+
+  @override
+  String get muscleGoalsHint => '你希望每塊肌肉做多少個高強度組。先為所有肌肉選一個等級，再逐一微調。';
+
+  @override
+  String get muscleGoalsAll => '所有肌肉';
+
+  @override
+  String get muscleLevelKeep => '維持';
+
+  @override
+  String get muscleLevelLight => '輕量';
+
+  @override
+  String get muscleLevelStandard => '標準';
+
+  @override
+  String get muscleLevelHigh => '較高';
+
+  @override
+  String get muscleLevelMax => '很高';
+
+  @override
+  String get muscleGoalsWeek => '每週';
+
+  @override
+  String get muscleGoalsMonth => '每月';
+
+  @override
+  String get muscleGoalOff => '不練';
+
+  @override
+  String get muscleGoalReset => '與全部相同';
+
+  @override
+  String get muscleGoalsEdit => '目標';
+
+  @override
+  String muscleOfGoal(String done, String goal) {
+    return '$done/$goal';
+  }
+
+  @override
+  String muscleGoalsMet(int n, int total) {
+    return '$total 塊肌肉中 $n 塊達標';
+  }
+
+  @override
+  String get addMusclesWidget => '新增各肌肉組數小工具';
+
+  @override
+  String get widgetHintMuscles => '本週每塊肌肉的組數，以清單顯示';
+
+  @override
+  String get bodyShareSetting => '體重占比';
+
+  @override
+  String get bodyShareHint => '你移動了多少體重。伏地挺身約 65 %，引體向上和深蹲 100 %。';
+
+  @override
+  String bodyShareCustom(int percent) {
+    return '自訂值 · 點按恢復為 $percent %';
+  }
+
+  @override
+  String get recoveryAdjust => '調整';
+
+  @override
+  String get recoverySpeedTitle => '你的恢復';
+
+  @override
+  String get recoverySpeedHint => '如果圖上顯示肌肉已恢復但仍然痠痛，請選擇慢。';
+
+  @override
+  String get recoverySpeedLabel => '你恢復得多快';
+
+  @override
+  String get recoverySpeedFast => '快';
+
+  @override
+  String get recoverySpeedNormal => '正常';
+
+  @override
+  String get recoverySpeedSlow => '慢';
+
+  @override
+  String get recoveryHowItWorks =>
+      '它會計算每組的次數、這組對你有多重（與你該動作的最佳成績相比）以及你記錄的用力程度：做到力竭的一組比保留 3 次餘力的一組更累，長時間的訓練也需要更久才能恢復。';
+
+  @override
+  String get trendChange => '這段時間的變化';
+
+  @override
+  String get trendCount => '記錄數';
+
+  @override
+  String get trendLow => '最低';
+
+  @override
+  String get dayTapHint => '點按動作或時間即可修改。';
+
+  @override
+  String get forgotEndTitle => '忘記結束了？';
+
+  @override
+  String forgotEndBody(String time) {
+    return '你的最後一組在 $time。如果你在那時就停了，請在那個時間結束訓練，這樣時長才正確。';
+  }
+
+  @override
+  String forgotEndAction(String time) {
+    return '在 $time 結束';
+  }
 }

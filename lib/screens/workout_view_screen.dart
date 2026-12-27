@@ -1,19 +1,24 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/l10n.dart';
 import '../models/workout.dart';
+import '../services/route_import.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import '../widgets/entrance.dart';
 import '../widgets/exercise_history_sheet.dart';
 import '../widgets/liquid_notch.dart';
+import '../widgets/route_view.dart';
 import '../widgets/set_kind.dart';
 import '../widgets/sheet_page.dart';
 import '../widgets/ui_kit.dart';
 import 'progress_screen.dart';
+import 'sticker_screen.dart';
 
 class WorkoutViewScreen extends StatelessWidget {
   const WorkoutViewScreen({super.key});
@@ -26,13 +31,14 @@ class WorkoutViewScreen extends StatelessWidget {
       return SheetPage(title: sentenceCase(t.historyTitle), onBack: fit.popRoute);
     }
     final records = fit.recordSets;
-    final broke = [for (final e in s.exercises) ...e.workingSets.where(records.contains)].length;
+    final broke = fit.recordsIn(s);
     return RiseScope(
       id: 'workout-view',
       once: false,
       child: SheetPage(
         title: fit.sessionHeading(s),
-        eyebrow: t.longDate(s.day),
+        eyebrow: t.longDate(s.dayKey),
+        badge: fit.routesOn && s.route != null ? BetaTag(t.sectionBeta, small: true) : null,
         onBack: fit.popRoute,
         actions: [
           RoundAction(
@@ -44,16 +50,36 @@ class WorkoutViewScreen extends StatelessWidget {
             child: Icon(PhosphorIconsRegular.copy, size: 17, color: gc.text),
           ),
           RoundAction(
+            label: t.stickerOpen,
+            onTap: () => showStickerEditor(context, s, prs: broke),
+            child: Icon(PhosphorIconsRegular.imageSquare, size: 17, color: gc.text),
+          ),
+          RoundAction(
             label: t.editEntry,
             onTap: () => showDaySheet(context, s.day),
             child: Icon(PhosphorIconsRegular.pencilSimple, size: 17, color: gc.text),
           ),
         ],
         children: [
-          Rise(index: 0, child: _Totals(session: s, records: broke)),
-          for (final (i, e) in s.exercises.indexed) ...[
+          Rise(
+            index: 0,
+            child: fit.routesOn && s.route != null ? RouteHeroCard(session: s, records: broke) : _Totals(session: s, records: broke),
+          ),
+          if (canAddRoute(s)) ...[
             const SizedBox(height: 12),
-            Rise(index: i + 1, child: _ExerciseCard(session: s, exercise: e, records: records)),
+            Rise(index: 1, child: RouteAddCard(onTap: () => addRouteTo(context, s))),
+          ],
+          if (RouteSplitsCard.shows(s)) ...[
+            const SizedBox(height: 12),
+            Rise(index: 1, child: RouteSplitsCard(session: s)),
+          ],
+          if (RouteBestsCard.shows(s)) ...[
+            const SizedBox(height: 12),
+            Rise(index: 2, child: RouteBestsCard(session: s)),
+          ],
+          for (final (i, e) in (fit.routesOn && s.route != null && s.exercises.length == 1 ? const <LoggedExercise>[] : s.exercises).indexed) ...[
+            const SizedBox(height: 12),
+            Rise(index: math.min(i + 2, 6), child: _ExerciseCard(session: s, exercise: e, records: records)),
           ],
         ],
       ),
@@ -71,11 +97,16 @@ class _Totals extends StatelessWidget {
   Widget build(BuildContext context) {
     final gc = context.gc;
     final s = session;
-    final big = s.volume > 0 ? fit.volumeLabel(s.volume) : '${(s.durationSec / 60).round()} min';
+    final setsBig = s.volume <= 0 && s.durationSec < 60;
+    final big = s.volume > 0
+        ? fit.volumeLabel(s.volume)
+        : setsBig
+            ? '${s.shownSetCount}'
+            : '${(s.durationSec / 60).round()} min';
     final meta = [
       if (s.volume > 0 && s.durationSec >= 60) '${(s.durationSec / 60).round()} min',
       t.exerciseCount(s.exercises.length),
-      t.setCount(s.setCount),
+      if (!setsBig) t.setCount(s.shownSetCount),
       if (s.hrAvg != null) '♥ ${s.hrAvg}',
     ].join(' · ');
     return SoftCard(
@@ -83,7 +114,7 @@ class _Totals extends StatelessWidget {
       child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(s.volume > 0 ? t.volume : t.timeCaps,
+            Text(s.volume > 0 ? t.volume : setsBig ? t.setsCaps : t.timeCaps,
                 style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
             const SizedBox(height: 6),
             FitText(big, style: AppTheme.f(34, weight: FontWeight.w800, color: gc.text, letterSpacing: -1, height: 1)),

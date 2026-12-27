@@ -54,7 +54,7 @@ List<ReportBlock> reportBlocks(RangeReport r, ReportKind kind, {DateTime? now}) 
         b.add(RepSection(t.reportWorkoutLog));
         for (final s in picked) {
           b
-            ..add(RepDay(t.longDate(s.day), _sessionLine(s)))
+            ..add(RepDay(t.longDate(s.dayKey), _sessionLine(s)))
             ..addAll(_sessionGroups(s));
         }
       }
@@ -304,7 +304,7 @@ List<ReportBlock> _healthSummary(RangeReport r) {
       if (fit.stepsOnDay(d) > 0) fit.stepsOnDay(d),
   ];
   if (fit.stepsOn && steps.isNotEmpty) {
-    rows.add((t.homeCardSteps, '${(steps.reduce((a, b) => a + b) / steps.length).round()}'));
+    rows.add((t.homeCardSteps, groupedInt((steps.reduce((a, b) => a + b) / steps.length).round())));
   }
   for (final m in fit.healthMetrics) {
     final vals = [
@@ -324,13 +324,13 @@ List<ReportBlock> _healthSummary(RangeReport r) {
 
 List<LoggedSession> _sessionsIn(DateTime from, DateTime to) {
   final end = shiftDays(to, 1);
-  return [for (final s in fit.sessions) if (!s.day.isBefore(from) && s.day.isBefore(end)) s]
+  return [for (final s in fit.sessions) if (!s.dayKey.isBefore(from) && s.dayKey.isBefore(end)) s]
     ..sort((a, b) => a.date.compareTo(b.date));
 }
 
 String _sessionLine(LoggedSession s, {bool title = true}) => [
       if (title) ?fit.sessionTitle(s),
-      if (s.durationSec > 0) '${s.durationSec ~/ 60} min',
+      if (s.durationSec > 0) '${(s.durationSec / 60).round()} min',
       t.setCount(s.setCount),
       if (s.volume > 0) fit.volumeLabel(s.volume),
       if (s.hrAvg != null) '${s.hrAvg} ${t.healthBpm}',
@@ -397,9 +397,9 @@ List<ReportBlock> _mealGroups(DateTime d) {
 
 List<String> _healthLines(DateTime d) {
   final out = <String>[];
-  final weights = [for (final w in fit.bodyweight) if (w.date.year == d.year && w.date.month == d.month && w.date.day == d.day) w];
+  final weights = [for (final w in fit.bodyweight) if (dayOf(w.date) == dayOf(d)) w];
   if (weights.isNotEmpty) out.add('${t.bodyweightLabel} ${fit.weightLabel(weights.last.kg)}');
-  if (fit.stepsOn && fit.stepsOnDay(d) > 0) out.add('${t.homeCardSteps} ${fit.stepsOnDay(d)}');
+  if (fit.stepsOn && fit.stepsOnDay(d) > 0) out.add('${t.homeCardSteps} ${groupedInt(fit.stepsOnDay(d))}');
   final shown = fit.healthMetrics;
   for (final m in shown) {
     final v = fit.healthOnDay(m, d);

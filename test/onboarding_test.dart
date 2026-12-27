@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymmane/widgets/ui_kit.dart' show titleCase;
 import 'package:gymmane/app/gymmane_app.dart';
 import 'package:gymmane/l10n/l10n.dart';
 import 'package:gymmane/services/local_store.dart';
@@ -27,14 +28,14 @@ void main() {
     await tester.pumpWidget(const GymManeApp());
     await tester.pumpAndSettle();
 
-    expect(find.byIcon(PhosphorIconsBold.arrowLeft), findsNothing);
-    await tester.tap(find.text(t.next));
+    expect(find.byIcon(PhosphorIconsBold.caretLeft), findsNothing);
+    await tester.tap(find.text(titleCase(t.next)));
     await tester.pumpAndSettle();
-    expect(find.byIcon(PhosphorIconsBold.arrowLeft), findsOneWidget);
+    expect(find.byIcon(PhosphorIconsBold.caretLeft), findsOneWidget);
 
-    await tester.tap(find.byIcon(PhosphorIconsBold.arrowLeft));
+    await tester.tap(find.byIcon(PhosphorIconsBold.caretLeft));
     await tester.pumpAndSettle();
-    expect(find.byIcon(PhosphorIconsBold.arrowLeft), findsNothing);
+    expect(find.byIcon(PhosphorIconsBold.caretLeft), findsNothing);
     fit.onboarded = true;
     fit.persistNow();
   });

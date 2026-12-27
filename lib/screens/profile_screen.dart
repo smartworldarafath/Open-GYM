@@ -14,6 +14,7 @@ import '../services/media_store.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/fairy_lights.dart';
 import '../widgets/entrance.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/file_thumb.dart';
@@ -24,6 +25,7 @@ import '../widgets/photo_source_sheet.dart';
 import '../widgets/profile_avatar.dart';
 import '../widgets/ui_kit.dart';
 import 'gym_pass_screen.dart';
+import 'moments_screen.dart' show addMomentsFrom;
 import 'recap_screen.dart';
 import 'settings_screen.dart';
 import 'share_sheet.dart';
@@ -131,23 +133,8 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
     final source = await pickPhotoSource(context);
     if (source == null) return;
     setState(() => _busy = true);
-    try {
-      if (source == ImageSource.gallery) {
-        final shots = await ImagePicker()
-            .pickMultiImage(maxWidth: 1440, maxHeight: 1920, imageQuality: 88);
-        for (final shot in shots) {
-          await fit.addMoment(shot.path);
-        }
-        return;
-      }
-      final shot = await ImagePicker()
-          .pickImage(source: source, maxWidth: 1440, maxHeight: 1920, imageQuality: 88);
-      if (shot == null) return;
-      await fit.addMoment(shot.path);
-    } catch (_) {
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
+    await addMomentsFrom(source);
+    if (mounted) setState(() => _busy = false);
   }
 
   @override
@@ -191,7 +178,11 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
                             title: t.awardsTitle,
                             count: '${fit.awardCount}',
                             onMore: fit.goAwards,
-                            child: const SizedBox(height: 82, child: MedalShelf(size: 54))),
+                            child: fit.festive
+                                ? FairyLights(
+                                    items: fit.profileMedals.length,
+                                    child: const MedalShelf(size: 54))
+                                : const MedalShelf(size: 54)),
                       ),
                       const SizedBox(height: 30),
                     ],
@@ -337,7 +328,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
               scale: pop,
               duration: const Duration(milliseconds: 260),
               curve: Curves.easeOutBack,
-              child: ProfileAvatar(size: big),
+              child: ProfileAvatar(size: big, hat: true, hatGone: p / 0.4),
             ),
           ),
           Positioned(
@@ -365,7 +356,7 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
   Widget _year(GymColors gc) {
     final months = fit.sessionsByMonth;
     final peak = months.fold(1, math.max);
-    final thisMonth = DateTime.now().month;
+    final thisMonth = todayDate().month;
     final best = fit.bestMonthThisYear;
     final lifted = fit.liftedSpanOf(fit.volumeThisYearKg);
 
@@ -477,20 +468,23 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
   }
 
   Widget _heading(GymColors gc, String title, {String? count, VoidCallback? onMore}) {
-    final label = AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4);
+    final label = AppTheme.f(13, weight: FontWeight.w700, color: gc.textTertiary);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onMore,
       child: Padding(
-        padding: const EdgeInsetsDirectional.only(start: 2),
+        padding: const EdgeInsetsDirectional.only(start: 4),
         child: Row(
           children: [
-            Text(title.toUpperCase(), style: label),
-            if (count != null) ...[
-              const SizedBox(width: 8),
-              Text(count, style: label.copyWith(color: gc.textSecondary)),
-            ],
-            const Spacer(),
+            Expanded(
+              child: Row(children: [
+                Flexible(child: Text(titleCase(title), maxLines: 1, overflow: TextOverflow.ellipsis, style: label)),
+                if (count != null) ...[
+                  const SizedBox(width: 7),
+                  Text(count, style: label.copyWith(color: gc.textSecondary)),
+                ],
+              ]),
+            ),
             if (onMore != null) _seeAll(gc, onMore),
           ],
         ),
@@ -540,13 +534,21 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
             padding: const EdgeInsets.fromLTRB(12, 10, 4, 4),
             child: Row(
               children: [
-                Text(title, style: AppTheme.f(14, weight: FontWeight.w700, color: gc.text)),
-                if (count != null) ...[
-                  const SizedBox(width: 7),
-                  Text(count, style: AppTheme.f(14, weight: FontWeight.w700, color: gc.textTertiary)),
-                ],
-                const Spacer(),
-                if (onMore != null) _seeAll(gc, onMore),
+                Expanded(
+                  child: Row(children: [
+                    Flexible(
+                      child: Text(title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.f(14, weight: FontWeight.w700, color: gc.text)),
+                    ),
+                    if (count != null) ...[
+                      const SizedBox(width: 7),
+                      Text(count, style: AppTheme.f(14, weight: FontWeight.w700, color: gc.textTertiary)),
+                    ],
+                  ]),
+                ),
+                if (onMore != null) ...[const SizedBox(width: 8), _seeAll(gc, onMore)],
               ],
             ),
           ),
@@ -680,8 +682,8 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
       );
 
   Widget _ghost(GymColors gc) => Opacity(
-        opacity: 0.5,
-        child: _frame(gc, ColoredBox(color: gc.bgRaised)),
+        opacity: fit.dark ? 0.5 : 0.8,
+        child: _frame(gc, ColoredBox(color: fit.dark ? gc.bgRaised : gc.bgRaised2)),
       );
 }
 
@@ -773,11 +775,21 @@ class _ProfileHeader extends SliverPersistentHeaderDelegate {
               if (p <= 0) return Opacity(opacity: 1 - gone, child: child);
               final sigma = 14 * p;
               final zoomed = Transform.scale(scale: 1 + 0.35 * p, alignment: Alignment.topCenter, child: child);
+              final edge = math.max(0.45 * Curves.easeOutCubic.transform(p), 0.001);
               return Opacity(
                 opacity: ((1 - gone) * (1 - p)).clamp(0.0, 1.0),
-                child: blurEffects
-                    ? ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma), child: zoomed)
-                    : zoomed,
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (rect) => LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: const [Color(0x00000000), Color(0x8C000000), Color(0xFF000000)],
+                    stops: [0, edge * 0.55, edge],
+                  ).createShader(rect),
+                  child: blurEffects
+                      ? ImageFiltered(imageFilter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma), child: zoomed)
+                      : zoomed,
+                ),
               );
             },
             child: GestureDetector(
@@ -862,7 +874,7 @@ class _ProfileHeader extends SliverPersistentHeaderDelegate {
           child: ValueListenableBuilder<double>(
             valueListenable: pull,
             builder: (_, v, child) => Opacity(opacity: v > 0 ? 0 : fade, child: child),
-            child: const ProfileAvatar(size: _avatar),
+            child: const ProfileAvatar(size: _avatar, hat: true),
           ),
         ),
         Positioned(
@@ -948,7 +960,7 @@ class _ProfileHeader extends SliverPersistentHeaderDelegate {
         Row(
           children: [
             Flexible(
-              child: Text(p.name,
+              child: Text(fit.displayName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppTheme.f(24, weight: FontWeight.w800, color: gc.text, letterSpacing: -0.3)),

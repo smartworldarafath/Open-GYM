@@ -521,4 +521,27 @@ void main() {
       expect(diagnoseMealAi('{"hola": 1}'), MealAiTrouble.unknown);
     });
   });
+  test('#417 el escáner manda un alimento o un apunte rápido con el mismo formato', () {
+    const food = '{"gymmane":"gymmane-food","v":1,"food":{"name":"Skyr · Arla","serving_name":"1 pot","grams":150,"liquid":false,"per100":{"kcal":63,"protein":11,"carbs":4,"fat":0.2,"sodium":40}}}';
+    final quick = food.replaceFirst('"v":1,', '"v":1,"mode":"quick",');
+    expect(isQuickFood(food), isFalse);
+    expect(isQuickFood(quick), isTrue);
+    final pick = parseFoodAi(quick)!;
+    expect(pick.food.name, 'Skyr · Arla');
+    expect(pick.food.grams, 150);
+    expect(pick.food.per100, isTrue);
+    expect(pick.food.kcal, 63);
+    expect(pick.serving, '1 pot');
+  });
+
+  test('decimales con coma sin comillas, menos de uno y energía en kJ', () {
+    final a = parseMealAi('{"items":[{"food":"Pan","grams":50,"kcal":130,"protein":4,5,"carbs":25,"fat":1,5}]}');
+    final pan = a.options.single.items.single;
+    expect((pan.protein, pan.carbs, pan.fat), (4.5, 25, 1.5));
+    final b = parseFoodAi('{"name":"Leche","grams":"1,000 ml","per100":{"energy":"197 kJ / 47 kcal","protein":"0,125 g","carbs":5,"fat":2}}')!;
+    expect((b.food.kcal, b.food.protein, b.food.grams), (47, 0.125, 1000));
+    final c = parseFoodAi('{"name":"Leche","grams":100,"per100":{"energy":"418.4 kJ","sodium":"0.4 g","protein":3}}')!;
+    expect(c.food.kcal, closeTo(100, 0.01));
+    expect(c.food.sodium, closeTo(400, 0.01));
+  });
 }

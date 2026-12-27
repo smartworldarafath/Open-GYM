@@ -40,7 +40,39 @@ mixin ToolsState on FitCore {
   double waterWeight = 75;
   int waterMinutes = 60;
 
-  static const dotsLifts = ['qXTaZnJ', 'EIeI8Vf', 'ila4NZS'];
+  static const dotsLifts = [
+    (main: ['qXTaZnJ', 'zG0zs85', 's7HX1BY', 'W9pFVv1', 'vR1vold', 'gfk9kD4'], other: ['NNoHCEA', '5VCj6iH', 'yn8yg1r', 'kettlebell-goblet-squat']),
+    (main: ['EIeI8Vf', 'JsKq9so', 'J6Dx1Mu', 'reverse-grip-bench-press', '3TZduzM'], other: ['GrO65fd', 'trqKQv2', 'WcHl7ru']),
+    (main: ['ila4NZS', 'KgI0tqW'], other: ['trap-bar-deadlift', 'wQ2c4XD']),
+  ];
+
+  ({String id, double kg})? _bestOf(List<String> ids) {
+    ({String id, double kg})? top;
+    for (final id in ids) {
+      final kg = _round1(bestLift(id));
+      if (kg > 0 && (top == null || kg > top.kg)) top = (id: id, kg: kg);
+    }
+    return top;
+  }
+
+  List<({String id, double kg})?> get trainedLifts => [for (final l in dotsLifts) _bestOf(l.main) ?? _bestOf(l.other)];
+
+  bool get liftsDiffer {
+    final now = [dotsSquat, dotsBench, dotsDeadlift];
+    return trainedLifts.indexed.any((e) => e.$2 != null && (e.$2!.kg - now[e.$1]).abs() > 0.05);
+  }
+
+  void useTrainedLifts() {
+    _takeTrainedLifts();
+    notifyListeners();
+  }
+
+  void _takeTrainedLifts() {
+    final best = trainedLifts;
+    dotsSquat = best[0]?.kg ?? dotsSquat;
+    dotsBench = best[1]?.kg ?? dotsBench;
+    dotsDeadlift = best[2]?.kg ?? dotsDeadlift;
+  }
 
   void _seedCalculatorsFromProfile() {
     calAge = profile.age;
@@ -77,10 +109,7 @@ mixin ToolsState on FitCore {
   void _seedDots() {
     if (_dotsSeeded) return;
     _dotsSeeded = true;
-    final best = [for (final id in dotsLifts) bestLift(id)];
-    if (best[0] > 0) dotsSquat = _round1(best[0]);
-    if (best[1] > 0) dotsBench = _round1(best[1]);
-    if (best[2] > 0) dotsDeadlift = _round1(best[2]);
+    _takeTrainedLifts();
   }
 
   void goTools() => pushRoute('tools');
@@ -127,6 +156,16 @@ mixin ToolsState on FitCore {
 
   int get calFat => (tdee * 0.3 / 9).round();
 
+  double? get suggestedActivity {
+    if (sessions.isEmpty) return null;
+    final since = DateTime.now().subtract(const Duration(days: 28));
+    final perWeek = sessions.where((s) => s.date.isAfter(since)).length / 4;
+    if (perWeek < 1) return 1.2;
+    if (perWeek < 3) return 1.375;
+    if (perWeek < 5.5) return 1.55;
+    return 1.725;
+  }
+
   String get activityLabel {
     if (calActivity == 1.2) return 'Sedentary';
     if (calActivity == 1.375) return 'Light';
@@ -151,7 +190,14 @@ mixin ToolsState on FitCore {
 
   List<double> get barOptions => isLb ? const [45, 35, 15] : const [20, 15, 10];
 
-  List<double> get plateSizes => _plateSteps;
+  List<double> get plateSizes =>
+      isLb ? const [45, 35, 25, 10, 5, 2.5, 1.25] : const [25, 20, 15, 10, 5, 2.5, 2, 1.25, 1, 0.5];
+
+  List<double> plateSizesAt(GymPlace place) => [
+        ...plateSizes,
+        for (final kg in place.plates.keys)
+          if (!plateSizes.any((s) => (fromDisplayWeight(s) - kg).abs() < 0.05)) _roundWeight(toDisplayWeight(kg)),
+      ]..sort((a, b) => b.compareTo(a));
 
   List<double> get _plateSteps =>
       isLb ? const [45, 35, 25, 10, 5, 2.5] : const [25, 20, 15, 10, 5, 2.5, 1.25];
@@ -226,13 +272,46 @@ mixin ToolsState on FitCore {
         .join(' · ');
   }
 
+  bool get customRamp =>
+      warmupRamp.length != kWarmupRamp.length || [for (var i = 0; i < warmupRamp.length; i++) warmupRamp[i] != kWarmupRamp[i]].any((x) => x);
+
+  void _setRamp(List<(int, int)> ramp) {
+    warmupRamp = [...ramp];
+    _persist();
+    notifyListeners();
+  }
+
+  void setRampStep(int i, {int? pct, int? reps}) {
+    if (i < 0 || i >= warmupRamp.length) return;
+    final r = [...warmupRamp];
+    final lo = i > 0 ? r[i - 1].$1 + 5 : 20;
+    final hi = i < r.length - 1 ? r[i + 1].$1 - 5 : 95;
+    r[i] = ((pct ?? r[i].$1).clamp(lo, math.max(lo, hi)), (reps ?? r[i].$2).clamp(1, 20));
+    _setRamp(r);
+  }
+
+  void addRampStep() {
+    if (warmupRamp.length >= 6) return;
+    final top = warmupRamp.isEmpty ? 30 : warmupRamp.last.$1;
+    final pct = math.min(95, top + 10);
+    if (pct <= top) return;
+    _setRamp([...warmupRamp, (pct, warmupRamp.isEmpty ? 5 : math.max(1, warmupRamp.last.$2 - 2))]);
+  }
+
+  void removeRampStep(int i) {
+    if (warmupRamp.length <= 1 || i < 0 || i >= warmupRamp.length) return;
+    _setRamp([...warmupRamp]..removeAt(i));
+  }
+
+  void resetRamp() => _setRamp(kWarmupRamp);
+
   List<({String pct, int reps, double weight})> get warmupSets {
-    const spec = [(40, 10), (60, 5), (80, 3), (90, 1)];
+    final spec = warmupRamp;
     final step = isLb ? 5.0 : 2.5;
     final target = toDisplayWeight(warmupTarget);
     return spec
         .map((s) => (
-              pct: '${s.$1}%',
+              pct: '${s.$1}\u00A0%',
               reps: s.$2,
               weight: _roundTo(target * s.$1 / 100, step),
             ))

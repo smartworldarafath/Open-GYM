@@ -8,6 +8,7 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../l10n/l10n.dart';
+import '../models/recovery.dart';
 import 'headphones.dart';
 import 'supplement_reminder.dart';
 import 'host.dart';
@@ -22,11 +23,19 @@ class RestAlarm {
 
   String style = 'loud';
 
-  AndroidNotificationDetails get _android => switch (style) {
+  AndroidNotificationDetails get _android =>
+      _alarmDetails('rest_timer', t.notifRestChannel, t.notifRestChannelWhy);
+
+  AndroidNotificationDetails _recoveryAndroid(int? timeoutAfter) => _alarmDetails(
+      'recovery_timer', t.notifRecoveryChannel, t.notifRecoveryChannelWhy,
+      timeoutAfter: timeoutAfter);
+
+  AndroidNotificationDetails _alarmDetails(String channel, String name, String why, {int? timeoutAfter}) =>
+      switch (style) {
         'quiet' => AndroidNotificationDetails(
-            'rest_timer_quiet',
-            t.notifRestChannel,
-            channelDescription: t.notifRestChannelWhy,
+            '${channel}_quiet',
+            name,
+            channelDescription: why,
             importance: Importance.max,
             priority: Priority.high,
             category: AndroidNotificationCategory.reminder,
@@ -35,11 +44,12 @@ class RestAlarm {
             vibrationPattern: _pattern,
             audioAttributesUsage: AudioAttributesUsage.notification,
             visibility: NotificationVisibility.public,
+            timeoutAfter: timeoutAfter,
           ),
         'vibrate' => AndroidNotificationDetails(
-            'rest_timer_vibrate',
-            t.notifRestChannel,
-            channelDescription: t.notifRestChannelWhy,
+            '${channel}_vibrate',
+            name,
+            channelDescription: why,
             importance: Importance.max,
             priority: Priority.high,
             category: AndroidNotificationCategory.reminder,
@@ -47,11 +57,12 @@ class RestAlarm {
             enableVibration: true,
             vibrationPattern: _pattern,
             visibility: NotificationVisibility.public,
+            timeoutAfter: timeoutAfter,
           ),
         _ => AndroidNotificationDetails(
-            'rest_timer',
-            t.notifRestChannel,
-            channelDescription: t.notifRestChannelWhy,
+            channel,
+            name,
+            channelDescription: why,
             importance: Importance.max,
             priority: Priority.high,
             category: AndroidNotificationCategory.alarm,
@@ -60,6 +71,7 @@ class RestAlarm {
             audioAttributesUsage: AudioAttributesUsage.alarm,
             fullScreenIntent: true,
             visibility: NotificationVisibility.public,
+            timeoutAfter: timeoutAfter,
           ),
       };
 
@@ -94,6 +106,8 @@ class RestAlarm {
   final _plugin = FlutterLocalNotificationsPlugin();
 
   AudioPlayer? _player;
+  AudioPlayer? _warm;
+  bool _phones = false;
   String? customSoundPath;
 
   Source get _source {
@@ -131,6 +145,10 @@ class RestAlarm {
       await player.setReleaseMode(ReleaseMode.stop);
       await player.setPlayerMode(PlayerMode.mediaPlayer);
       _player = player;
+      final warm = AudioPlayer();
+      await warm.setReleaseMode(ReleaseMode.stop);
+      await warm.setPlayerMode(PlayerMode.mediaPlayer);
+      _warm = warm;
       await _applyAudioContext();
     } catch (e) {
       debugPrint('RestAlarm (audio) no disponible: $e');
@@ -143,12 +161,12 @@ class RestAlarm {
     final player = _player;
     if (player == null) return;
     final phones = await Headphones.connected();
+    _phones = phones;
     final key = '$style/$phones';
     if (_contextFor == key) return;
     final loud = style == 'loud';
     try {
-      await player.setAudioContext(
-        AudioContext(
+      final context = AudioContext(
           android: AudioContextAndroid(
             isSpeakerphoneOn: false,
             stayAwake: true,
@@ -164,8 +182,9 @@ class RestAlarm {
             category: loud ? AVAudioSessionCategory.playback : AVAudioSessionCategory.ambient,
             options: const {},
           ),
-        ),
-      );
+        );
+      await player.setAudioContext(context);
+      await _warm?.setAudioContext(context);
       _contextFor = key;
     } catch (e) {
       debugPrint('RestAlarm (contexto de audio): $e');
@@ -254,9 +273,7 @@ class RestAlarm {
     final player = _player;
     if (player == null) return;
     try {
-      await _applyAudioContext();
-      await player.stop();
-      await player.play(_source, volume: 1.0);
+      await _sound(player);
     } catch (e) {
       debugPrint('No se pudo reproducir el aviso: $e');
     }
@@ -266,12 +283,24 @@ class RestAlarm {
     final player = _player;
     if (player == null) return;
     try {
-      await _applyAudioContext();
-      await player.stop();
-      await player.play(_source, volume: 1.0);
+      await _sound(player);
     } catch (e) {
       debugPrint('No se pudo reproducir la vista previa: $e');
     }
+  }
+
+  Future<void> _sound(AudioPlayer player) async {
+    await _applyAudioContext();
+    await player.stop();
+    final warm = _warm;
+    if (_phones && warm != null) {
+      try {
+        await warm.stop();
+        await warm.play(AssetSource('audio/silence.wav'), volume: 1.0);
+        await Future<void>.delayed(const Duration(milliseconds: 450));
+      } catch (_) {}
+    }
+    await player.play(_source, volume: 1.0);
   }
 
   Future<Duration?> probeDuration(String path) async {
@@ -335,6 +364,71 @@ class RestAlarm {
     if (!_ready) return;
     try {
       await _plugin.cancel(id: _id);
+    } catch (_) {}
+  }
+
+  static const _recoveryId = 1201;
+  static const _recoverySlots = 40;
+  int _recoveryGeneration = 0;
+
+  Future<void> scheduleRecovery(RecoverySession session) async {
+    if (!_ready) return;
+    final mine = ++_recoveryGeneration;
+    await ensurePermission();
+    if (mine != _recoveryGeneration) return;
+    await _clearRecovery();
+    if (mine != _recoveryGeneration) return;
+    final plan = session.clock.plan;
+    for (final end in session.clock.endsAt(DateTime.now())) {
+      if (mine != _recoveryGeneration) return;
+      if (end.index >= _recoverySlots) continue;
+      final last = end.index == plan.length - 1;
+      try {
+        await _plugin.zonedSchedule(
+          id: _recoveryId + end.index,
+          title: recoveryKindName(session.kind),
+          body: !last
+              ? t.notifRecoveryPhaseNow(
+                  recoveryPhaseName(plan[end.index].$1), recoveryPhaseName(plan[end.index + 1].$1))
+              : session.kind == 'cold'
+                  ? t.notifRecoveryGoal
+                  : t.breathDone,
+          scheduledDate: tz.TZDateTime.from(end.at, tz.local),
+          notificationDetails: NotificationDetails(
+            android: _recoveryAndroid(last ? null : plan[end.index + 1].$2 * 1000),
+            iOS: _darwin,
+          ),
+          androidScheduleMode: AndroidScheduleMode.alarmClock,
+        );
+      } catch (e) {
+        debugPrint('No se pudo programar el aviso de recuperación: $e');
+      }
+    }
+  }
+
+  Future<void> cancelRecovery() async {
+    _recoveryGeneration++;
+    await _clearRecovery();
+  }
+
+  Future<void> cancelRecoveryPhase(int index) async {
+    if (!_ready || index >= _recoverySlots) return;
+    try {
+      await _plugin.cancel(id: _recoveryId + index);
+    } catch (_) {}
+  }
+
+  Future<void> _clearRecovery() async {
+    if (!_ready) return;
+    try {
+      final ids = {
+        for (final p in await _plugin.pendingNotificationRequests()) p.id,
+        for (final a in await _plugin.getActiveNotifications()) a.id,
+      };
+      for (final id in ids) {
+        if (id == null || id < _recoveryId || id >= _recoveryId + _recoverySlots) continue;
+        await _plugin.cancel(id: id);
+      }
     } catch (_) {}
   }
 }

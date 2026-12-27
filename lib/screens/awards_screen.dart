@@ -26,9 +26,13 @@ class _AwardsScreenState extends State<AwardsScreen> {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    final won = AwardId.values.where(fit.hasAward).toList();
-    final left = AwardId.values.where((a) => !fit.hasAward(a)).toList();
-    final total = AwardId.values.length;
+    final shown = [
+      if (fit.winterSeason) AwardId.winter,
+      ...AwardId.values.where((a) => fit.awardShown(a) && !(fit.winterSeason && a == AwardId.winter)),
+    ];
+    final won = shown.where(fit.hasAward).toList();
+    final left = shown.where((a) => !fit.hasAward(a)).toList();
+    final total = shown.length;
 
     return RiseScope(
       id: 'awards',
@@ -100,7 +104,7 @@ class _AwardsScreenState extends State<AwardsScreen> {
                     style: AppTheme.f(10, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
               ]),
             ),
-            Text('${total == 0 ? 0 : (won * 100 / total).round()} %',
+            Text('${total == 0 ? 0 : (won * 100 / total).round()}\u00A0%',
                 style: AppTheme.f(15, weight: FontWeight.w800, color: gc.accent)),
           ],
         ),
@@ -168,7 +172,11 @@ class _AwardsScreenState extends State<AwardsScreen> {
     final at = fit.awardWonAt(id);
     final shown = fit.isProfileMedal(id);
     final pickable = _picking && won;
-    return Pressable(
+    return Listener(
+      onPointerDown: (_) {
+        if (!pickable) prepareMedalSpin(id);
+      },
+      child: Pressable(
       onTap: pickable
           ? () {
               HapticFeedback.selectionClick();
@@ -231,6 +239,7 @@ class _AwardsScreenState extends State<AwardsScreen> {
             ],
           ),
         ),
+      ),
       ),
     );
   }

@@ -110,7 +110,7 @@ class _WeightStackSheetState extends State<_WeightStackSheet> {
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.9),
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       decoration: sheetDecoration(gc),
-      child: SingleChildScrollView(
+      child: SheetScroll(
         padding: sheetPad(context),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -174,13 +174,10 @@ class _WeightStackSheetState extends State<_WeightStackSheet> {
             PrimaryButton(label: t.done, onTap: () => Navigator.of(context).pop()),
             if (_kg.isNotEmpty)
               Center(
-                child: TextButton(
-                  onPressed: () {
+                child: LinkButton(t.stackClear, onTap: () {
                     HapticFeedback.selectionClick();
                     _save(const []);
-                  },
-                  child: Text(t.stackClear, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.danger)),
-                ),
+                  }, color: gc.danger),
               ),
           ],
         ),

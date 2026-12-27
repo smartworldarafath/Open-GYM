@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymmane/widgets/ui_kit.dart' show titleCase;
 import 'package:gymmane/l10n/l10n.dart';
 import 'package:gymmane/screens/plan_import_sheet.dart';
 import 'package:gymmane/screens/routine_edit_screen.dart';
@@ -42,7 +43,7 @@ void main() {
       await tester.pumpAndSettle();
       const cue = 'Log reps per arm.';
       await tester.enterText(find.byType(TextField).last, cue);
-      await tester.tap(find.widgetWithText(TextButton, t.save));
+      await tester.tap(find.widgetWithText(TextButton, titleCase(t.save)));
       await tester.pumpAndSettle();
       expect(find.text(cue), findsOneWidget);
 
@@ -61,6 +62,29 @@ void main() {
       fit.startRoutine(fit.routineById(other)!);
       await tester.pumpWidget(strip());
       expect(find.text(cue), findsNothing);
+      fit.resetAllData();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('without notes the strip takes no room and the pin chip opens a new note', (tester) async {
+      final ex = fit.matchExerciseByName('Dumbbell Hammer Curl')!;
+      final id = fit.createRoutine('Arms');
+      fit.toggleRoutineExercise(id, ex.id);
+      fit.startRoutine(fit.routineById(id)!);
+      expect(WorkoutNoteStrip.offers(ex.id), isFalse);
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.dark,
+        home: Scaffold(
+          body: Column(children: [
+            WorkoutNoteStrip(exerciseId: ex.id),
+            WorkoutNoteChip(exerciseId: ex.id),
+          ]),
+        ),
+      ));
+      expect(find.text(t.workoutNoteAdd), findsNothing);
+      await tester.tap(find.byType(WorkoutNoteChip));
+      await tester.pumpAndSettle();
+      expect(find.text(t.newNote), findsOneWidget);
       fit.resetAllData();
       await tester.pumpAndSettle();
     });
@@ -133,7 +157,7 @@ void main() {
       await tester.tap(find.text(t.routineExerciseNote));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField).last, 'Lighter');
-      await tester.tap(find.widgetWithText(TextButton, t.save));
+      await tester.tap(find.widgetWithText(TextButton, titleCase(t.save)));
       await tester.pumpAndSettle();
       expect(fit.routineExerciseNote(id, '${bench.id}#2'), 'Lighter');
       expect(fit.routineExerciseNote(id, bench.id), isNull);

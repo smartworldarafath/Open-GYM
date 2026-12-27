@@ -8,6 +8,15 @@ class ScreenAwake {
   static bool? _last;
   static bool? _dimmed;
 
+  static void onAmbient(void Function(bool on)? listener) {
+    if (kIsWeb) return;
+    _channel.setMethodCallHandler(listener == null
+        ? null
+        : (call) async {
+            if (call.method == 'ambient') listener(call.arguments == true);
+          });
+  }
+
   static Future<void> dim(bool on) async {
     if (kIsWeb || _dimmed == on) return;
     _dimmed = on;
@@ -24,6 +33,19 @@ class ScreenAwake {
     try {
       await _channel.invokeMethod<void>('bright', {'on': on});
     } catch (e) {
+      debugPrint('ScreenAwake no disponible: $e');
+    }
+  }
+
+  static String? _ongoing;
+
+  static Future<void> ongoing(String? title) async {
+    if (kIsWeb || _ongoing == title) return;
+    _ongoing = title;
+    try {
+      await _channel.invokeMethod<void>('ongoing', {'on': title != null, 'title': title});
+    } catch (e) {
+      _ongoing = null;
       debugPrint('ScreenAwake no disponible: $e');
     }
   }

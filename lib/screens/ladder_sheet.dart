@@ -80,17 +80,10 @@ class _LadderSheetState extends State<_LadderSheet> {
         children: [
           const SheetHandle(),
           const SizedBox(height: 18),
-          Row(children: [
-            Icon(PhosphorIconsFill.stairs, size: 17, color: gc.sage),
-            const SizedBox(width: 8),
-            Expanded(child: Text(t.ladderTitle, style: AppTheme.f(19, weight: FontWeight.w800, color: gc.text))),
-          ]),
-          const SizedBox(height: 6),
-          Text(_own || _steps.length < 2 ? t.ladderHint : t.ladderBuiltIn,
-              style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.4)),
+          SheetTitle(t.ladderTitle, subtitle: _own || _steps.length < 2 ? t.ladderHint : t.ladderBuiltIn),
           const SizedBox(height: 14),
           Flexible(
-            child: ReorderableListView.builder(
+            child: ScrollFade(child: ReorderableListView.builder(
               shrinkWrap: true,
               buildDefaultDragHandles: false,
               itemCount: _steps.length,
@@ -102,7 +95,7 @@ class _LadderSheetState extends State<_LadderSheet> {
                 _commit(next);
               },
               itemBuilder: (context, i) => _row(gc, i, current),
-            ),
+            )),
           ),
           const SizedBox(height: 10),
           GhostButton(label: t.ladderAdd, icon: PhosphorIconsRegular.plus, onTap: _add),
@@ -231,7 +224,7 @@ Future<Exercise?> _pickStep(BuildContext context, Exercise base, List<String> ta
               ),
               const SizedBox(height: 12),
               Flexible(
-                child: ListView.builder(
+                child: ScrollFade(child: ListView.builder(
                   shrinkWrap: true,
                   itemCount: list.length,
                   itemBuilder: (_, i) {
@@ -253,13 +246,13 @@ Future<Exercise?> _pickStep(BuildContext context, Exercise base, List<String> ta
                                   overflow: TextOverflow.ellipsis,
                                   style: AppTheme.f(13.5, weight: FontWeight.w600, color: gc.text)),
                             ),
-                            Icon(PhosphorIconsRegular.plus, size: 15, color: gc.textSecondary),
+                            const AddMark(),
                           ]),
                         ),
                       ),
                     );
                   },
-                ),
+                )),
               ),
             ],
           ),

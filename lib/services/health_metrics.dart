@@ -22,6 +22,8 @@ enum HealthMetric {
 
   final HealthGroup group;
 
+  static List<HealthMetric> get offered => [for (final m in values) if (m != elevation || !onIOS) m];
+
   bool get daily => switch (this) {
         restingHr || heartRate || distance || floors || elevation || activeKcal => true,
         _ => false,
@@ -95,6 +97,7 @@ class HealthMetrics {
     required String title,
     String notes = '',
     bool manual = false,
+    List<Map<String, Object>> segments = const [],
   }) async {
     if (!onMobile) return false;
     try {
@@ -106,8 +109,31 @@ class HealthMetrics {
             'title': title,
             'notes': notes,
             'manual': manual,
+            'segments': segments,
           }) ??
           false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  static Future<bool> writeFoods(List<Map<String, Object>> foods) async {
+    if (!onMobile) return false;
+    try {
+      return await _channel.invokeMethod<bool>('writeFoods', {'foods': foods}) ?? false;
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  static Future<bool> deleteFoods(List<String> ids) async {
+    if (!onMobile) return false;
+    try {
+      return await _channel.invokeMethod<bool>('deleteFoods', {'ids': ids}) ?? false;
     } on PlatformException {
       return false;
     } on MissingPluginException {

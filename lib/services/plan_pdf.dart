@@ -305,7 +305,7 @@ class _PlanDoc {
     var x = 0.0;
     const h = 26.0;
     for (var i = 0; i < list.length; i++) {
-      final routine = fit.routineById(list[i]);
+      final routine = fit.rotationStepRoutine(list[i]);
       final label = '${i + 1}  ${routine == null ? t.restDayShort : fit.routineTitle(routine)}';
       final w = math.min(160.0, _textWidth(label, _st(10, weight: FontWeight.w800))) + 24;
       final arrow = i < list.length - 1 ? 18.0 : 0.0;
@@ -415,7 +415,7 @@ class _PlanDoc {
     final warm = fit.plannedSets(r, slot).where((p) => p.kind == SetKind.warmup).length;
     return [
       t.muscle(ex.primary),
-      if (fit.isEachSide(ex.id)) t.eachSide,
+      if (fit.sidesInRoutine(r.id, slot)) t.eachSide,
       if (warm > 0) '+$warm ${t.setTypeWarmup.toLowerCase()}',
     ].join(' · ');
   }
@@ -435,11 +435,11 @@ class _PlanDoc {
       return v.length <= 4 ? v.join(' · ') : '${v.first}–${v.last}';
     }
 
-    final timed = fit.isTimed(ex.id);
+    final timed = fit.runsClock(ex.id);
     final reps = spread([
       for (final p in planned)
         if (p.km != null)
-          '${fmt(p.km!)} km'
+          fit.distanceLabelFor(ex.id, p.km!)
         else if (timed && p.sec != null)
           durationLabel(p.sec!)
         else if (p.reps != null)
@@ -451,8 +451,8 @@ class _PlanDoc {
       weight = '—';
     } else {
       final lo = kgs.reduce(math.min), hi = kgs.reduce(math.max);
-      String n(double kg) => fmt((fit.toDisplayWeight(kg) * 10).round() / 10);
-      weight = lo == hi ? '${n(lo)} ${fit.units}' : '${n(lo)}–${n(hi)} ${fit.units}';
+      String n(double kg) => fmt((fit.toShownFor(ex.id, kg) * 10).round() / 10);
+      weight = lo == hi ? '${n(lo)} ${fit.unitsFor(ex.id)}' : '${n(lo)}–${n(hi)} ${fit.unitsFor(ex.id)}';
     }
     return (reps, weight);
   }

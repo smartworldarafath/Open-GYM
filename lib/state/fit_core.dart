@@ -10,9 +10,11 @@ double _roundWeight(double n) {
   final quarter = (n * 4).round() / 4;
   return (n - quarter).abs() < 0.005 ? quarter : _round1(n);
 }
+const kWarmupRamp = [(40, 10), (60, 5), (80, 3)];
+
 double _round3(double n) => (n * 1000).round() / 1000;
 double _roundTo(double n, double step) => (n / step).round() * step;
-DateTime _dayKey(DateTime d) => DateTime(d.year, d.month, d.day);
+DateTime _dayKey(DateTime d) => dayOf(d);
 
 DateTime shiftDays(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);
 
@@ -34,11 +36,17 @@ int heatLevel(double v) {
 }
 
 abstract class FitCore extends ChangeNotifier {
+  static const liveStaleAfter = Duration(hours: 6);
+
   Map<String, dynamic> toJson();
 
   void healthSave(LoggedSession s) {}
 
+  bool? sessionSided(String id) => null;
+
   void healthForget(LoggedSession s) {}
+
+  void afterSave() {}
 
   Future<void> stepsAllowed() async {}
 
@@ -66,6 +74,37 @@ abstract class FitCore extends ChangeNotifier {
   DateTime? rotationRestDay;
   final Map<String, List<String>> planMoves = {};
   final List<Exercise> customExercises = [];
+
+  final _detailedMuscles = _DetailedMuscles();
+  int _detailedLabelSeq = 0;
+
+  Map<String, String> get detailedLabels => _detailedMuscles.labels;
+
+  List<String> detailedTargetsOf(String id) => _detailedMuscles.targets(id);
+
+  bool hasDetailedOverride(String id) => _detailedMuscles.hasOverride(id);
+
+  bool isDetailedLabelDeleted(String id) => _detailedMuscles.isDeleted(id);
+
+  String newDetailedLabelId() => 'custom:c${DateTime.now().microsecondsSinceEpoch}-${_detailedLabelSeq++}';
+
+  void setDetailedTargets(String id, DetailedMuscleSelection selection) {
+    _detailedMuscles.set(id, selection);
+    _persist();
+    notifyListeners();
+  }
+
+  void renameDetailedLabel(String id, String name) {
+    if (!_detailedMuscles.rename(id, name)) return;
+    _persist();
+    notifyListeners();
+  }
+
+  void deleteDetailedLabel(String id) {
+    if (!_detailedMuscles.delete(id)) return;
+    _persist();
+    notifyListeners();
+  }
   final List<GymPlace> places = [];
 
   final Map<String, String> exerciseMedia = {};
@@ -76,6 +115,8 @@ abstract class FitCore extends ChangeNotifier {
 
   final Map<String, double> progressStep = {};
   final Map<String, int> holdStep = {};
+  final Map<String, int> repHold = {};
+  List<(int, int)> warmupRamp = kWarmupRamp;
 
   final Map<String, ProgressRule> progressRules = {};
 
@@ -88,12 +129,14 @@ abstract class FitCore extends ChangeNotifier {
   final Set<String> eachSide = {};
 
   final Set<String> eachSideOff = {};
+  bool? pickSided;
   final Set<String> keepCounting = {};
   final Set<String> pairOn = pairedDumbbells;
   final Set<String> assistedOn = {};
   final Set<String> assistedOff = {};
   final Set<String> bodyOn = {};
   final Set<String> bodyOff = {};
+  final Map<String, int> bodyShare = {};
 
   final Set<String> noSuggest = {};
 
@@ -106,6 +149,13 @@ abstract class FitCore extends ChangeNotifier {
   final Map<String, List<int>> levelShown = {};
 
   final Map<String, ({double target, DateTime? due})> exerciseGoals = {};
+
+  final Map<String, int> muscleGoals = {};
+
+  int muscleGoalAll = 12;
+  int recoverySpeed = 1;
+  int routeStyle = 0;
+  int? routeColor;
 
   final Map<String, Map<int, int>> videoMarks = {};
 
@@ -189,6 +239,8 @@ abstract class FitCore extends ChangeNotifier {
 
   void refreshAwards({bool silent = false}) {}
 
+  void _dayMoved(DateTime was) {}
+
   int _dataRev = 0;
   final Map<Object, (Object?, Object?)> _memo = {};
 
@@ -202,6 +254,7 @@ abstract class FitCore extends ChangeNotifier {
       sessions.isEmpty ? 0 : identityHashCode(sessions.last),
       checkins.length,
       daysOff.length,
+      dayCutoffHour,
       extra,
     );
     final hit = _memo[key];
@@ -240,6 +293,7 @@ abstract class FitCore extends ChangeNotifier {
     } finally {
       _storing = null;
     }
+    afterSave();
   }
 
   Map<String, String>? _storing;
@@ -361,7 +415,13 @@ abstract class FitCore extends ChangeNotifier {
 
   double weightStepFor(String id) => isLbFor(id) ? stepLb : stepKg;
 
-  double rulerStepFor(String id) => isLbFor(id) ? (stepLb == 2.5 ? 0.5 : 1) : (stepKg == 1.25 ? 0.25 : 0.5);
+  double rulerStepFor(String id) => rulerStepIn(isLbFor(id));
+
+  double rulerStepIn(bool lb) => lb ? (stepLb == 2.5 ? 0.5 : 1) : (stepKg == 1.25 ? 0.25 : 0.5);
+
+  double kgToLb(double kg) => kg * _lbPerKg;
+
+  double lbToKg(double lb) => lb / _lbPerKg;
 
   void setExerciseUnits(String id, String unit) {
     unit == units ? exerciseUnits.remove(id) : exerciseUnits[id] = unit;

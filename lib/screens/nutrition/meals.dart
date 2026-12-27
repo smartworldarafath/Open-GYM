@@ -69,7 +69,7 @@ class _FoodShelf extends StatelessWidget {
             SizedBox(
               width: 112,
               height: 56,
-              child: Stack(children: [
+              child: Stack(clipBehavior: Clip.none, children: [
                 for (final (i, c) in [FoodCat.fruit, FoodCat.meat, FoodCat.grain].indexed)
                   Positioned(left: i * 30.0, child: FoodSticker(photo: catPhoto(c), name: catName(c), size: 54)),
               ]),
@@ -156,12 +156,7 @@ Future<void> showFavoritesSheet(BuildContext context) => _sheet<void>(context, (
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
                 padding: EdgeInsets.zero,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  mainAxisSpacing: 12,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: 0.66,
-                ),
+                gridDelegate: _FoodTileGrid(MediaQuery.textScalerOf(context).scale(42) + 10),
                 itemCount: favs.length,
                 itemBuilder: (_, i) => _FoodTile(
                   food: favs[i],
@@ -426,11 +421,17 @@ class _MealCard extends StatelessWidget {
                 style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textTertiary),
               ),
               const SizedBox(height: 10),
-              Wrap(spacing: 6, runSpacing: 6, children: [
-                _MacroPill(t.proteinLetter, total.protein, gc.protein),
-                _MacroPill(t.carbsLetter, total.carbs, gc.carbs),
-                _MacroPill(t.fatLetter, total.fat, gc.fat),
-              ]),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  _MacroPill(t.proteinLetter, total.protein, gc.protein),
+                  const SizedBox(width: 6),
+                  _MacroPill(t.carbsLetter, total.carbs, gc.carbs),
+                  const SizedBox(width: 6),
+                  _MacroPill(t.fatLetter, total.fat, gc.fat),
+                ]),
+              ),
             ]),
           ),
           if (!compact)
@@ -498,8 +499,7 @@ Future<void> showMealMenu(BuildContext context, Meal meal, List<FoodEntry> shown
       final gc = context.gc;
       final days = fit.daysWithMeal(meal);
       final dayList = fit.entriesOn(fit.nutritionDay).isEmpty ? fit.daysWithMeal(null, max: 3) : const <DateTime>[];
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
+      final today = todayDate();
       final yesterday = shiftDays(today, -1);
       String dayName(DateTime d) => d == today
           ? t.nutritionToday
@@ -613,8 +613,7 @@ Future<void> showMealMenu(BuildContext context, Meal meal, List<FoodEntry> shown
         if (shown.isNotEmpty) ...[
           const SizedBox(height: 14),
           Center(
-            child: TextButton(
-              onPressed: () {
+            child: LinkButton(t.mealClear, onTap: () {
                 final gone = fit.clearMeal(meal);
                 Navigator.of(context).pop();
                 if (gone.isEmpty) return;
@@ -627,9 +626,7 @@ Future<void> showMealMenu(BuildContext context, Meal meal, List<FoodEntry> shown
                   action: t.undo,
                   onTap: () => fit.restoreEntries(gone),
                 );
-              },
-              child: Text(t.mealClear, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.danger)),
-            ),
+              }, color: gc.danger),
           ),
         ],
       ]);
@@ -664,11 +661,15 @@ class _RecipeSheetState extends State<_RecipeSheet> {
   void _edit(int i) {
     final e = _items[i];
     final food = fit.foodById(e.foodId);
-    if (food == null) return;
-    showLogFoodSheet(context, food, _meal, initial: e, onPick: (n) {
-      if (!mounted) return;
-      _set([..._items]..[i] = n.copyWith(id: e.id));
-    });
+    void put(FoodEntry n) {
+      if (mounted) _set([..._items]..[i] = n.copyWith(id: e.id));
+    }
+
+    if (food == null) {
+      showIngredientSheet(context, _meal, initial: e, onPick: put);
+    } else {
+      showLogFoodSheet(context, food, _meal, initial: e, onPick: put);
+    }
   }
 
   void _add() => showAddFoodSheet(context, _meal, onPick: (n) {
@@ -770,7 +771,7 @@ class _RecipeSheetState extends State<_RecipeSheet> {
         control: StepperControl(
           value: fmt(_factor),
           onDec: () => setState(() => _factor = (_factor - 0.5).clamp(0.25, 10)),
-          onInc: () => setState(() => _factor = (_factor + 0.5).clamp(0.25, 10)),
+          onInc: () => setState(() => _factor = _factor < 0.5 ? 0.5 : (_factor + 0.5).clamp(0.25, 10)),
           onEdit: () async {
             final v = await askNumber(context, title: t.servingsLabel, initial: fmt(_factor), decimal: true);
             if (v != null && v > 0 && mounted) setState(() => _factor = v.clamp(0.1, 20).toDouble());
@@ -805,22 +806,15 @@ class _RecipeSheetState extends State<_RecipeSheet> {
       const SizedBox(height: 8),
       if (!_own)
         Center(
-          child: TextButton(
-            onPressed: _saveCopy,
-            child: Text(t.saveAsMeal, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textSecondary)),
-          ),
+          child: LinkButton(t.saveAsMeal, onTap: _saveCopy, color: gc.textSecondary),
         )
       else
-        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          TextButton(
-            onPressed: () {
+        Wrap(alignment: WrapAlignment.center, children: [
+          LinkButton(t.dishEdit, onTap: () {
               Navigator.of(context).pop();
               showDishEditor(context, recipe: _recipe, meal: _meal);
-            },
-            child: Text(t.dishEdit, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textSecondary)),
-          ),
-          TextButton(
-            onPressed: () {
+            }, color: gc.textSecondary),
+          LinkButton(fit.isRecipeArchived(r.id) ? t.dishUnarchive : t.dishArchive, onTap: () {
               final on = !fit.isRecipeArchived(r.id);
               fit.setRecipeArchived(r.id, on);
               Navigator.of(context).pop();
@@ -832,14 +826,8 @@ class _RecipeSheetState extends State<_RecipeSheet> {
                     action: t.undo,
                     onTap: () => fit.setRecipeArchived(r.id, false));
               }
-            },
-            child: Text(fit.isRecipeArchived(r.id) ? t.dishUnarchive : t.dishArchive,
-                style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textSecondary)),
-          ),
-          TextButton(
-            onPressed: _delete,
-            child: Text(t.delete, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.danger)),
-          ),
+            }, color: gc.textSecondary),
+          LinkButton(t.delete, onTap: _delete, color: gc.danger),
         ]),
     ]);
   }
@@ -867,7 +855,7 @@ class _MacroPill extends StatelessWidget {
           child: Text(letter, style: AppTheme.f(8.5, weight: FontWeight.w900, color: color)),
         ),
         const SizedBox(width: 4),
-        Text('${value.round()}g', style: AppTheme.f(11, weight: FontWeight.w700, color: gc.text)),
+        Text('${value.round()}\u00A0g', style: AppTheme.f(11, weight: FontWeight.w700, color: gc.text)),
       ]),
     );
   }
@@ -889,7 +877,7 @@ class _EntryRow extends StatelessWidget {
       key: ValueKey('entry-${entry.id}'),
       direction: DismissDirection.endToStart,
       background: Container(
-        alignment: Alignment.centerRight,
+        alignment: AlignmentDirectional.centerEnd,
         padding: const EdgeInsetsDirectional.only(end: 22),
         decoration: BoxDecoration(color: gc.danger.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(20)),
         child: Icon(PhosphorIconsBold.trash, size: 18, color: gc.danger),
@@ -996,14 +984,13 @@ class _MealPicker extends StatelessWidget {
         for (final m in meals) Expanded(child: _chip(context, m)),
       ]);
     }
-    return SingleChildScrollView(
+    return ScrollFade(axis: Axis.horizontal, fade: 22, child: SingleChildScrollView(
       key: const PageStorageKey('h-meals-1000'),
       scrollDirection: Axis.horizontal,
-      clipBehavior: Clip.none,
       child: Row(children: [
         for (final m in meals) SizedBox(width: 82, child: _chip(context, m)),
       ]),
-    );
+    ));
   }
 
   Widget _chip(BuildContext context, Meal m) {
@@ -1153,10 +1140,15 @@ class _DishEditorState extends State<_DishEditor> {
   void _edit(int i) {
     final e = _items[i];
     final food = fit.foodById(e.foodId);
-    if (food == null) return;
-    showLogFoodSheet(context, food, widget.meal, initial: e, onPick: (n) {
+    void put(FoodEntry n) {
       if (mounted) _set([..._items]..[i] = n.copyWith(id: e.id));
-    });
+    }
+
+    if (food == null) {
+      showIngredientSheet(context, widget.meal, initial: e, onPick: put);
+    } else {
+      showLogFoodSheet(context, food, widget.meal, initial: e, onPick: put);
+    }
   }
 
   void _save() {
@@ -1228,7 +1220,7 @@ class _DishEditorState extends State<_DishEditor> {
             ]),
             const SizedBox(height: 12),
             Expanded(
-              child: ListView(padding: EdgeInsets.zero, children: [
+              child: ScrollFade(child: ListView(padding: EdgeInsets.zero, children: [
                 Center(
                   child: _PhotoPlate(
                     items: _items,
@@ -1264,7 +1256,7 @@ class _DishEditorState extends State<_DishEditor> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(_items[i].name,
+                            Text(_items[i].name.isEmpty ? t.quickAdd : _items[i].name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: AppTheme.f(13.5, weight: FontWeight.w700, color: gc.text)),
@@ -1303,7 +1295,7 @@ class _DishEditorState extends State<_DishEditor> {
                   ),
                 ),
                 const SizedBox(height: 16),
-              ]),
+              ])),
             ),
             const SizedBox(height: 10),
             PrimaryButton(label: t.dishSave, onTap: _save),

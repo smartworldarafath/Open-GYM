@@ -8,8 +8,8 @@
         android:shortcutLongLabel="@string/shortcut_start_long">
         <intent
             android:action="android.intent.action.MAIN"
-            android:targetPackage="com.gymmane.app"
-            android:targetClass="com.gymmane.app.MainActivity">
+            android:targetPackage="com.opengym.app"
+            android:targetClass="com.opengym.app.MainActivity">
             <extra android:name="gymmane_open" android:value="play" />
         </intent>
     </shortcut>

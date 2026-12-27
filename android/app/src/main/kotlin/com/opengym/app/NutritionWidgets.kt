@@ -21,9 +21,9 @@ import android.os.SystemClock
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.view.View
 import android.widget.RemoteViews
 import es.antonborri.home_widget.HomeWidgetPlugin
-import java.util.Calendar
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
@@ -40,6 +40,15 @@ fun nutritionIntent(context: Context, code: Int): PendingIntent = PendingIntent.
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
 )
+
+private fun RemoteViews.bindNutritionCard(widgetData: SharedPreferences) {
+    if (widgetData.getString("nutri_bare", null) == "1") {
+        bindCard(widgetData)
+    } else {
+        setViewVisibility(R.id.widget_bg, View.GONE)
+        setViewVisibility(R.id.widget_bg_night, View.GONE)
+    }
+}
 
 abstract class VesselWidgetProvider(private val prefix: String, private val preview: Int) : DayWidgetProvider() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -103,7 +112,7 @@ abstract class VesselWidgetProvider(private val prefix: String, private val prev
     private fun decode(path: String?): Bitmap? = path?.let { runCatching { BitmapFactory.decodeFile(it) }.getOrNull() }
 
     private fun current(data: SharedPreferences): Int {
-        val today = dayStamp(Calendar.getInstance())
+        val today = dayStamp(logicalDay(data))
         val saved = if (data.getString("nutri_day", null) == today) {
             data.getString("${prefix}_value", null)?.toIntOrNull() ?: 0
         } else {
@@ -116,7 +125,7 @@ abstract class VesselWidgetProvider(private val prefix: String, private val prev
             val p = item.split(',')
             if (p.size != 3 || p[0] != kind) continue
             val ms = p[1].toLongOrNull() ?: continue
-            if (dayStamp(Calendar.getInstance().apply { timeInMillis = ms }) != today) continue
+            if (dayStamp(logicalDay(data, ms)) != today) continue
             extra += if (kind == "w") p[2].toIntOrNull() ?: 0 else step
         }
         return saved + extra
@@ -194,6 +203,7 @@ abstract class VesselWidgetProvider(private val prefix: String, private val prev
             } else {
                 open
             }
+            bindNutritionCard(state.data)
             setOnClickPendingIntent(R.id.zone_open, open)
             setOnClickPendingIntent(R.id.zone_add, add)
             setOnClickPendingIntent(R.id.zone_add_low, add)
@@ -315,7 +325,7 @@ abstract class VesselWidgetProvider(private val prefix: String, private val prev
     }
 
     companion object {
-        private const val ACTION_ADD = "com.gymmane.app.NUTRI_ADD"
+        private const val ACTION_ADD = "com.opengym.app.NUTRI_ADD"
         private const val PENDING = "nutri_pending"
         private const val DURATION = 720L
         private const val FRAME_MS = 40L
@@ -347,7 +357,7 @@ class KcalWidgetProvider : DayWidgetProvider() {
         appWidgetIds: IntArray,
         widgetData: SharedPreferences
     ) {
-        val today = dayStamp(Calendar.getInstance())
+        val today = dayStamp(logicalDay(widgetData))
         val key = if (widgetData.getString("nutri_day", null) == today) "kcal_img" else "kcal_fresh_img"
         appWidgetIds.forEach { widgetId ->
             val views = RemoteViews(context.packageName, R.layout.widget_kcal).apply {
@@ -360,6 +370,7 @@ class KcalWidgetProvider : DayWidgetProvider() {
                     setImageViewBitmap(R.id.widget_image, day)
                     setImageViewBitmap(R.id.widget_image_night, night ?: day)
                 }
+                bindNutritionCard(widgetData)
                 val open = nutritionIntent(context, 7301)
                 setOnClickPendingIntent(R.id.widget_image, open)
                 setOnClickPendingIntent(R.id.widget_image_night, open)

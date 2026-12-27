@@ -18,7 +18,7 @@ Future<DateTime?> _pickFastStart(BuildContext context, DateTime initial) async {
   if (picked == null) return null;
   final now = DateTime.now();
   var at = DateTime(now.year, now.month, now.day, picked.hour, picked.minute);
-  if (at.isAfter(now)) at = at.subtract(const Duration(days: 1));
+  if (at.isAfter(now)) at = DateTime(at.year, at.month, at.day - 1, at.hour, at.minute);
   return at;
 }
 
@@ -36,7 +36,7 @@ class _FastingCardState extends State<_FastingCard> {
   void initState() {
     super.initState();
     _tick = Timer.periodic(const Duration(seconds: 20), (_) {
-      if (mounted && fit.fasting) setState(() {});
+      if (mounted && (fit.fasting || fit.ramadan)) setState(() {});
     });
   }
 
@@ -53,6 +53,7 @@ class _FastingCardState extends State<_FastingCard> {
 
   @override
   Widget build(BuildContext context) {
+    if (fit.ramadan) return _ramadan(context);
     final gc = context.gc;
     final start = fit.fastStart;
     final goal = Duration(hours: fit.fastGoalHours);
@@ -209,6 +210,186 @@ class _FastingCardState extends State<_FastingCard> {
   }
 }
 
+extension on _FastingCardState {
+  Widget _ramadan(BuildContext context) {
+    final gc = context.gc;
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final suhoor = fit.ramadanAt(today, fit.suhoorMinute);
+    final iftar = fit.ramadanAt(today, fit.iftarMinute);
+    final skipped = fit.ramadanSkippedOn(today);
+    final fasting = !skipped && !now.isBefore(suhoor) && now.isBefore(iftar);
+    final nextSuhoor = now.isBefore(suhoor) ? suhoor : fit.ramadanAt(shiftDays(today, 1), fit.suhoorMinute);
+    final count = fit.ramadanCount;
+    final total = iftar.difference(suhoor);
+    final progress = !fasting || total.inSeconds <= 0 ? 0.0 : (now.difference(suhoor).inSeconds / total.inSeconds).clamp(0.0, 1.0);
+    final String label, big, line;
+    if (skipped) {
+      label = t.ramadanSkippedHint;
+      big = t.ramadanSkippedToday;
+      line = t.ramadanSuhoorUntil(t.clockTime(nextSuhoor));
+    } else if (fasting) {
+      label = t.ramadanUntilIftar;
+      big = _span(iftar.difference(now));
+      line = t.ramadanIftarAt(t.clockTime(iftar));
+    } else {
+      label = t.ramadanEatWindow;
+      big = _span(nextSuhoor.difference(now));
+      line = t.ramadanSuhoorUntil(t.clockTime(nextSuhoor));
+    }
+    final tally = [t.ramadanFasted(count.fasted), if (count.owed > 0) t.ramadanOwed(count.owed)].join(' · ');
+    return SoftCard(
+      radius: 26,
+      padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Icon(PhosphorIconsRegular.moonStars, size: 16, color: fasting ? gc.brass : gc.textSecondary),
+          const SizedBox(width: 8),
+          Expanded(child: _kicker(gc, t.ramadanDay(fit.ramadanDay).toUpperCase())),
+          _roundIcon(PhosphorIconsBold.dotsThree, gc.textSecondary, () => showFastingSheet(context), label: t.fastOptions),
+        ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          SizedBox(
+            width: 74,
+            height: 74,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: progress),
+              duration: const Duration(milliseconds: 520),
+              curve: Curves.easeOutCubic,
+              builder: (_, v, _) => CustomPaint(
+                painter: _FastRing(v, track: gc.bgRaised2, color: gc.brass),
+                child: Center(
+                  child: Icon(
+                    fasting ? PhosphorIconsRegular.moonStars : PhosphorIconsRegular.forkKnife,
+                    size: 22,
+                    color: fasting ? gc.brass : gc.textTertiary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, style: AppTheme.f(11.5, weight: FontWeight.w600, color: gc.textSecondary)),
+              const SizedBox(height: 2),
+              FitText(big, style: AppTheme.d(26, weight: FontWeight.w800, color: gc.text, height: 1.15)),
+              const SizedBox(height: 2),
+              Text(line,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.s(12, color: gc.textSecondary, height: 1.3)),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 14),
+        Row(children: [
+          Expanded(
+            child: Text(tally,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.textSecondary)),
+          ),
+          const SizedBox(width: 8),
+          _Chip(
+            label: skipped ? t.ramadanSkipUndo : t.ramadanSkip,
+            icon: skipped ? PhosphorIconsBold.moonStars : PhosphorIconsBold.x,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              fit.toggleRamadanSkip(today);
+            },
+          ),
+        ]),
+      ]),
+    );
+  }
+}
+
+Future<int?> _pickMinute(BuildContext context, int minute, String help) async {
+  final picked = await showTimePicker(
+    context: context,
+    initialTime: TimeOfDay(hour: minute ~/ 60, minute: minute % 60),
+    initialEntryMode: TimePickerEntryMode.inputOnly,
+    helpText: help,
+  );
+  return picked == null ? null : picked.hour * 60 + picked.minute;
+}
+
+Widget _ramadanSection(BuildContext context) {
+  final gc = context.gc;
+  final today = DateTime.now();
+  Widget time(String label, int minute, ValueChanged<int> set) => Expanded(
+        child: Pressable(
+          scale: 0.97,
+          onTap: () async {
+            HapticFeedback.selectionClick();
+            final v = await _pickMinute(context, minute, label);
+            if (v != null) set(v);
+          },
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
+            decoration: BoxDecoration(color: gc.bgRaised2, borderRadius: BorderRadius.circular(16)),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  FitText(label, style: AppTheme.f(10.5, weight: FontWeight.w600, color: gc.textSecondary)),
+                  const SizedBox(height: 2),
+                  Ltr(child: FitText(t.clockTime(fit.ramadanAt(today, minute)), style: AppTheme.f(16, weight: FontWeight.w800, color: gc.text))),
+                ]),
+              ),
+              Icon(PhosphorIconsRegular.pencilSimple, size: 14, color: gc.textTertiary),
+            ]),
+          ),
+        ),
+      );
+  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    OptionGroup([
+      OptionItem(
+        t.ramadanMode,
+        icon: PhosphorIconsRegular.moonStars,
+        detail: t.ramadanModeHint,
+        trailing: TinySwitch(on: fit.ramadan),
+        onTap: () {
+          HapticFeedback.selectionClick();
+          fit.setRamadan(!fit.ramadan);
+        },
+      ),
+    ]),
+    AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: !fit.ramadan
+          ? const SizedBox(width: double.infinity)
+          : Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  time(t.ramadanSuhoor, fit.suhoorMinute, (v) => fit.setRamadanTimes(suhoor: v)),
+                  const SizedBox(width: 8),
+                  time(t.ramadanIftar, fit.iftarMinute, (v) => fit.setRamadanTimes(iftar: v)),
+                ]),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
+                  child: Text(t.ramadanTimesHint, style: AppTheme.s(11.5, color: gc.textTertiary, height: 1.35)),
+                ),
+                const SizedBox(height: 10),
+                GhostButton(
+                  label: t.ramadanRestart,
+                  icon: PhosphorIconsRegular.arrowCounterClockwise,
+                  onTap: () async {
+                    final ok = await askConfirm(context,
+                        title: t.ramadanRestart, body: t.ramadanRestartBody, confirmLabel: t.ramadanRestart);
+                    if (ok) fit.restartRamadan();
+                  },
+                ),
+              ]),
+            ),
+    ),
+  ]);
+}
+
 class _FastRing extends CustomPainter {
   _FastRing(this.value, {required this.track, required this.color});
   final double value;
@@ -245,6 +426,14 @@ Future<void> showFastingSheet(BuildContext context) => _sheet<void>(context, (co
         builder: (context, _) {
           final week = fit.fastWeek;
           final recent = fit.fasts.reversed.take(10).toList();
+          if (fit.ramadan) {
+            return _sheetFrame(context, [
+              SheetTitle(t.fastOptions),
+              const SizedBox(height: 16),
+              _ramadanSection(context),
+              const SizedBox(height: 6),
+            ]);
+          }
           return _sheetFrame(context, [
             SheetTitle(t.fastPlan, subtitle: t.fastPlanHint),
             const SizedBox(height: 16),
@@ -258,7 +447,7 @@ Future<void> showFastingSheet(BuildContext context) => _sheet<void>(context, (co
             ]),
             if (week != null) ...[
               const SizedBox(height: 22),
-              Padding(padding: const EdgeInsets.only(left: 4, bottom: 8), child: _kicker(gc, t.fastThisWeek.toUpperCase())),
+              Padding(padding: const EdgeInsetsDirectional.only(start: 4, bottom: 8), child: _kicker(gc, t.fastThisWeek.toUpperCase())),
               Row(children: [
                 Expanded(child: _fastStat(gc, t.fastCount, '${week.count}')),
                 const SizedBox(width: 8),
@@ -269,7 +458,7 @@ Future<void> showFastingSheet(BuildContext context) => _sheet<void>(context, (co
             ],
             if (recent.isNotEmpty) ...[
               const SizedBox(height: 22),
-              Padding(padding: const EdgeInsets.only(left: 4, bottom: 8), child: _kicker(gc, t.fastHistory.toUpperCase())),
+              Padding(padding: const EdgeInsetsDirectional.only(start: 4, bottom: 8), child: _kicker(gc, t.fastHistory.toUpperCase())),
               for (final r in recent)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
@@ -295,7 +484,15 @@ Future<void> showFastingSheet(BuildContext context) => _sheet<void>(context, (co
                       ),
                       RoundAction(
                         label: t.delete,
-                        onTap: () => fit.removeFast(r),
+                        onTap: () {
+                          fit.removeFast(r);
+                          showNotchToast(context, t.entryRemoved,
+                              subtitle: _span(r.length),
+                              icon: PhosphorIconsRegular.trash,
+                              accent: gc.danger,
+                              action: t.undo,
+                              onTap: () => fit.restoreFast(r));
+                        },
                         child: Icon(PhosphorIconsRegular.trash, size: 15, color: gc.textTertiary),
                       ),
                     ]),
@@ -303,6 +500,8 @@ Future<void> showFastingSheet(BuildContext context) => _sheet<void>(context, (co
                   ),
                 ),
             ],
+            const SizedBox(height: 22),
+            _ramadanSection(context),
             const SizedBox(height: 14),
             GhostButton(
               label: t.fastAdd,
@@ -357,78 +556,6 @@ class _FastEditSheetState extends State<_FastEditSheet> {
     return DateTime(n.year, n.month, n.day, n.hour, n.minute);
   }
 
-  String _dayName(DateTime d) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-    final day = DateTime(d.year, d.month, d.day);
-    if (day == today) return t.nutritionToday;
-    if (day == shiftDays(today, -1)) return t.nutritionYesterday;
-    return t.shortDate(d);
-  }
-
-  Future<DateTime?> _pickDay(DateTime at) async {
-    final now = DateTime.now();
-    final floor = DateTime(now.year, now.month, now.day).subtract(const Duration(days: 90));
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: at,
-      firstDate: at.isBefore(floor) ? at : floor,
-      lastDate: now,
-    );
-    if (picked == null) return null;
-    return DateTime(picked.year, picked.month, picked.day, at.hour, at.minute);
-  }
-
-  Future<DateTime?> _pickTime(DateTime at, String help) async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(at),
-      initialEntryMode: TimePickerEntryMode.inputOnly,
-      helpText: help,
-    );
-    if (picked == null) return null;
-    return DateTime(at.year, at.month, at.day, picked.hour, picked.minute);
-  }
-
-  Widget _when(GymColors gc, DateTime at, String help, ValueChanged<DateTime> set) {
-    Widget part(String text, IconData icon, Future<DateTime?> Function() pick) => GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () async {
-            HapticFeedback.selectionClick();
-            final v = await pick();
-            if (v != null && mounted) setState(() => set(v));
-          },
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Text(text, style: AppTheme.f(14, weight: FontWeight.w800, color: gc.accent)),
-              const SizedBox(width: 6),
-              Icon(icon, size: 15, color: gc.accent),
-            ]),
-          ),
-        );
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      part(_dayName(at), PhosphorIconsBold.calendarBlank, () => _pickDay(at)),
-      Ltr(child: part(t.clockTime(at), PhosphorIconsBold.clock, () => _pickTime(at, help))),
-    ]);
-  }
-
-  Widget _row(GymColors gc, String label, Widget control) => Container(
-        constraints: const BoxConstraints(minHeight: 56),
-        padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
-        decoration: BoxDecoration(color: gc.bgRaised2, borderRadius: BorderRadius.circular(22)),
-        child: Row(children: [
-          Expanded(
-            child: Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTheme.f(14.5, weight: FontWeight.w600, color: gc.text)),
-          ),
-          const SizedBox(width: 8),
-          control,
-        ]),
-      );
-
   String? _problemText(String? p) => switch (p) {
         'future' => t.fastErrFuture,
         'order' => t.fastErrOrder,
@@ -447,9 +574,19 @@ class _FastEditSheetState extends State<_FastEditSheet> {
     return _sheetFrame(context, [
       SheetTitle(widget.record == null ? t.fastAddTitle : t.fastEditTitle),
       const SizedBox(height: 16),
-      _row(gc, t.fastStartRow, _when(gc, _start, t.fastStartedAt, (v) => _start = v)),
+      WhenRow(
+        label: t.fastStartRow,
+        at: _start,
+        help: t.fastStartedAt,
+        onChanged: (v) => setState(() => _start = v),
+      ),
       const SizedBox(height: 8),
-      _row(gc, t.fastEndRow, _when(gc, _end, t.fastEndedAt, (v) => _end = v)),
+      WhenRow(
+        label: t.fastEndRow,
+        at: _end,
+        help: t.fastEndedAt,
+        onChanged: (v) => setState(() => _end = v),
+      ),
       const SizedBox(height: 14),
       AnimatedSwitcher(
         duration: const Duration(milliseconds: 180),

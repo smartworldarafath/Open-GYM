@@ -95,6 +95,17 @@ names_only() {
   printf '%s' "$1" | sed -e 's/:[^,]*//g' -e 's/ *, */, /g' -e 's/^ *//' -e 's/ *$//'
 }
 
+valid_people() {
+  rest=$1,
+  while [ -n "$rest" ]; do
+    one=${rest%%,*}; rest=${rest#*,}
+    case "${one%%:*}" in
+      *[A-Za-z0-9]*) ;;
+      *[!\ ]*) return 1 ;;
+    esac
+  done
+}
+
 pending() { [ "$LIVE" = 0 ] || printf '     %s...%s  %s' "$A" "$R" "$1"; }
 done_line() { [ "$LIVE" = 0 ] || printf '\r%s' "$CLR"; }
 
@@ -145,7 +156,7 @@ if [ -n "$EXISTING" ]; then
     CTID=$EXISTING
     step "Updating"
     if ! pct status "$CTID" | grep -q running; then run "Starting container $CTID" pct start "$CTID" || die "Container $CTID did not start."; fi
-    run "Updating GymMane inside container $CTID" in_ct sh -c "curl -fsSL $RAW/selfhost/install.sh | TERM=dumb sh -s -- --yes" \
+    run "Updating GymMane inside container $CTID" in_ct sh -c "curl -fsSL -o /tmp/gymmane-install.sh $RAW/selfhost/install.sh && TERM=dumb sh /tmp/gymmane-install.sh --yes" \
       || die "The update did not finish. Your data is untouched."
     IP=$(in_ct hostname -I 2>/dev/null | awk '{print $1}')
     PORT=$(in_ct sh -c 'grep "^GYMMANE_PORT=" /opt/gymmane/.env | cut -d= -f2' 2>/dev/null || echo 8080)
@@ -233,7 +244,8 @@ elif [ "$TTY" = 1 ] && yes_no "Will more than one person use it, each with their
     ask "Their names, separated by commas (Ana, Pablo)" ""
     case "$REPLY" in
       *'"'*|*"'"*|*'\'*) note "Names without quotes or backslashes." ;;
-      *[A-Za-z0-9]*) PEOPLE=$REPLY; break ;;
+      *[A-Za-z0-9]*) if valid_people "$REPLY"; then PEOPLE=$REPLY; break; fi
+                     note "Every name needs a letter from a to z or a digit." ;;
       *) note "Type at least one name." ;;
     esac
   done
@@ -261,8 +273,13 @@ TSTORE=$(pvesm status -content vztmpl 2>/dev/null | awk 'NR > 1 && $3 == "active
 [ -n "$TSTORE" ] || TSTORE=$(pvesm status -content vztmpl 2>/dev/null | awk 'NR > 1 && $3 == "active" { print $1 }' | head -n1)
 [ -n "$TSTORE" ] || die "No storage here can hold container templates (content type vztmpl)."
 run "Refreshing the template list" pveam update || warn "Using the template list Proxmox already has"
-TEMPLATE=$(pveam available --section system 2>/dev/null | awk '{ print $2 }' | grep -E '^debian-[0-9]+-standard_' | sort -V | tail -n1)
-[ -n "$TEMPLATE" ] || die "Could not find a Debian template. Check that this Proxmox can reach the internet."
+case "$(uname -m)" in
+  x86_64|amd64) TARCH=amd64 ;;
+  aarch64|arm64) TARCH=arm64 ;;
+  *) die "There is no build for $(uname -m) yet. GymMane needs a 64-bit Intel, AMD or ARM Proxmox." ;;
+esac
+TEMPLATE=$(pveam available --section system 2>/dev/null | awk '{ print $2 }' | grep -E "^debian-[0-9]+-standard_.*_$TARCH\.tar\." | sort -V | tail -n1)
+[ -n "$TEMPLATE" ] || die "Could not find a Debian template for $TARCH. Check that this Proxmox can reach the internet."
 if pveam list "$TSTORE" 2>/dev/null | grep -q "$TEMPLATE"; then
   ok "Template $TEMPLATE is already here"
 else
@@ -297,7 +314,7 @@ step "Installing GymMane"
 run "Installing curl" in_ct sh -c 'command -v curl >/dev/null || { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq curl ca-certificates; }' \
   || die "Could not install curl inside the container."
 run "Installing GymMane, this can take a minute" in_ct env GYMMANE_PORT="$PORT" GYMMANE_PASSWORD="$PASS" GYMMANE_PEOPLE="$PEOPLE" TERM=dumb \
-  sh -c "curl -fsSL $RAW/selfhost/install.sh | sh -s -- --yes --binary" \
+  sh -c "curl -fsSL -o /tmp/gymmane-install.sh $RAW/selfhost/install.sh && sh /tmp/gymmane-install.sh --yes --binary" \
   || die "GymMane did not install. The container stays, so you can look inside with: pct enter $CTID"
 
 IP=$(in_ct hostname -I 2>/dev/null | awk '{print $1}')

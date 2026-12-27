@@ -26,7 +26,7 @@ class StartSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    final planned = fit.routinesOn(day ?? DateTime.now()).where((r) => r.exerciseIds.isNotEmpty).toList();
+    final planned = fit.routinesOn(day ?? todayDate()).where((r) => r.exerciseIds.isNotEmpty).toList();
     final others = [
       for (final group in fit.routineGroups) ...fit.routinesInGroup(group),
       ...fit.routinesInGroup(''),
@@ -41,18 +41,14 @@ class StartSheet extends StatelessWidget {
         children: [
           const SheetHandle(),
           const SizedBox(height: 16),
-          Text(day == null ? t.startTitle : t.logTitle,
-              style: AppTheme.f(21, weight: FontWeight.w700, color: gc.text)),
-          const SizedBox(height: 4),
-          Text(t.longDate(day ?? DateTime.now()),
-              style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary)),
+          SheetTitle(day == null ? t.startTitle : t.logTitle, subtitle: t.longDate(day ?? todayDate())),
           if (day != null) ...[
             const SizedBox(height: 12),
-            Text(t.logHint, style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textTertiary)),
+            Text(t.logHint, textAlign: TextAlign.center, style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textTertiary)),
           ],
           const SizedBox(height: 18),
           Flexible(
-            child: SingleChildScrollView(
+            child: SheetScroll(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -68,7 +64,7 @@ class StartSheet extends StatelessWidget {
                     ],
                     const SizedBox(height: 6),
                   ],
-                  _label(gc, t.orStartFrom),
+                  if (planned.isNotEmpty || others.isNotEmpty) _label(gc, t.orStartFrom),
                   _option(context, gc, PhosphorIconsRegular.listPlus, t.pickExercisesOption,
                       () => fit.startPicking(on: day)),
                   const SizedBox(height: 8),
@@ -95,15 +91,15 @@ class StartSheet extends StatelessWidget {
       );
 
   Widget _plannedCard(BuildContext context, GymColors gc, Routine r) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return Pressable(
+      scale: 0.98,
       onTap: () => _go(context, () => fit.startRoutine(r, on: day)),
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: gc.emberSoft,
           border: Border.all(color: gc.ember.withValues(alpha: 0.4)),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(22),
         ),
         child: Row(children: [
           Expanded(
@@ -138,11 +134,13 @@ class StartSheet extends StatelessWidget {
   }
 
   Widget _routineRow(BuildContext context, GymColors gc, Routine r) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return Pressable(
+      scale: 0.98,
       onTap: () => _go(context, () => fit.startRoutine(r, on: day)),
       child: SoftCard(
         radius: 16,
+        color: gc.bgRaised2,
+        borderColor: Colors.transparent,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         child: Row(children: [
           Expanded(
@@ -170,11 +168,13 @@ class StartSheet extends StatelessWidget {
 
   Widget _option(
       BuildContext context, GymColors gc, IconData icon, String label, VoidCallback action) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return Pressable(
+      scale: 0.98,
       onTap: () => _go(context, action),
       child: SoftCard(
         radius: 16,
+        color: gc.bgRaised2,
+        borderColor: Colors.transparent,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
         child: Row(children: [
           Icon(icon, size: 19, color: gc.textSecondary),

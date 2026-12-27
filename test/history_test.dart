@@ -258,6 +258,38 @@ void main() {
       expect(fit.summaryVsLast, 50);
     });
 
+    test('#659 cada ejercicio se compara con la última vez que se hizo, aunque ayer tocara otra rutina', () {
+      fit.startWorkout();
+      fit.toggleMuscle('chest');
+      fit.trainContinue();
+      for (final id in fit.sessionPicks.toList().skip(2)) {
+        fit.togglePick(id);
+      }
+      fit.startSession();
+      final same = fit.session!.exercises[0].id, more = fit.session!.exercises[1].id;
+      fit.sessions.add(LoggedSession(DateTime.now().subtract(const Duration(days: 2)), 1800, [
+        LoggedExercise(more, more, 'chest', [LoggedSet(10, 0)]),
+      ]));
+      before([LoggedExercise(same, same, 'chest', [LoggedSet(12, 0)])]);
+      for (final (i, reps) in const [(0, 12), (1, 20)]) {
+        fit.setSessionReps(i, 0, reps);
+        fit.setSessionWeight(i, 0, 0);
+        fit.toggleSet(i, 0);
+      }
+      fit.finishSession();
+      expect(fit.summaryVsLast, 50);
+    });
+
+    test('#659 a cada lado: subir solo un lado también cuenta', () {
+      final id = startOne();
+      before([LoggedExercise(id, id, 'chest', [LoggedSet(10, 0, left: 10, right: 10)])]);
+      fit.finishSession();
+      final now = LoggedSession(DateTime.now(), 1800, [
+        LoggedExercise(id, id, 'chest', [LoggedSet(10, 0, left: 20, right: 10)]),
+      ]);
+      expect(fit.vsLastPct(now), 50);
+    });
+
     test('nada que comparar (solo tiempo) no enseña tarjeta', () {
       final id = startOne();
       before([LoggedExercise(id, id, 'chest', [LoggedSet(0, 0, sec: 60)])]);
@@ -394,6 +426,44 @@ void main() {
         ]),
       ]));
       expect([for (final r in fit.repRecords(bench())) r.reps], [1, 3, 5, 7, 9]);
+    });
+
+    test('#586 #587 un entreno de calentamiento el mismo día no hunde las gráficas', () {
+      final n = DateTime.now();
+      LoggedSession at(int ago, int hour, List<LoggedSet> sets) => LoggedSession(
+          DateTime(n.year, n.month, n.day - ago, hour), 1800, [LoggedExercise(bench(), 'Bench Press', 'chest', sets)]);
+      fit.sessions.addAll([
+        at(8, 10, [LoggedSet(15, 6, kind: SetKind.warmup)]),
+        at(8, 18, [LoggedSet(5, 80), LoggedSet(5, 80)]),
+        at(3, 10, [LoggedSet(15, 20)]),
+        at(3, 18, [LoggedSet(5, 82)]),
+        at(1, 10, [LoggedSet(15, 6, kind: SetKind.warmup)]),
+      ]);
+      final rm = fit.oneRmSeries(bench());
+      expect(rm.length, 2);
+      expect(rm.every((v) => v > 90), isTrue);
+      expect(fit.bestRepsSeries(bench()), [5, 15]);
+      final card = fit.exerciseSeries(bench(), TrendKind.oneRm);
+      expect(card.length, 2);
+      expect(card.last.value, rm.last);
+    });
+
+    test('#587 un entreno solo de calentamiento cuenta sus series al enseñarlo', () {
+      final n = DateTime.now();
+      final s = LoggedSession(DateTime(n.year, n.month, n.day - 1, 10), 0, [
+        LoggedExercise(bench(), 'Bench Press', 'chest', [
+          LoggedSet(15, 6, kind: SetKind.warmup),
+          LoggedSet(15, 6, kind: SetKind.warmup),
+        ]),
+        LoggedExercise(bench(), 'Bench Press', 'chest', [LoggedSet(5, 80), LoggedSet(15, 6, kind: SetKind.warmup)]),
+      ]);
+      expect(s.setCount, 1);
+      expect(s.shownSetCount, 1);
+      expect(s.exercises.first.shownSetCount, 2);
+      expect(s.exercises.last.shownSetCount, 1);
+      final warm = LoggedSession(DateTime(n.year, n.month, n.day - 1, 10), 0, [s.exercises.first]);
+      expect(warm.setCount, 0);
+      expect(warm.shownSetCount, 2);
     });
 
     test('el total levantado suma todo lo que has hecho', () {

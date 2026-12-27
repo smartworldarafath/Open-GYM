@@ -17,8 +17,9 @@ class MedalShelf extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final order = fit.profileMedals;
+    warmMedalSpins(order);
     return SizedBox(
-      height: size + 32,
+      height: size + 9 + MediaQuery.textScalerOf(context).scale(23),
       child: LayoutBuilder(builder: (context, box) {
         final wide = order.length * (size + 12) + (order.length - 1) * 12;
         if (wide <= box.maxWidth) {
@@ -44,6 +45,7 @@ class MedalShelf extends StatelessWidget {
     final fresh = fit.unseenAwards.contains(id);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onTapDown: (_) => prepareMedalSpin(id),
       onTap: () => showMedalSheet(context, id),
       child: Semantics(
         button: true,
@@ -95,6 +97,7 @@ class MedalShelf extends StatelessWidget {
 }
 
 Future<void> showMedalSheet(BuildContext context, AwardId id) {
+  prepareMedalSpin(id);
   fit.markAwardsSeen();
   return showAppSheet<void>(
     context: context,

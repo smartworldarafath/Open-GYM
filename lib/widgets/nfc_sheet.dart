@@ -57,7 +57,7 @@ void openTodayFromTag(BuildContext context, {bool tag = true}) {
 }
 
 List<Routine> _todayRoutines() => [
-      for (final r in fit.routinesOn(DateTime.now()))
+      for (final r in fit.routinesOn(todayDate()))
         if (r.exerciseIds.isNotEmpty) r,
     ];
 
@@ -412,7 +412,7 @@ class _ScreenPreview extends StatelessWidget {
     final s = width / 140;
     final resting = fit.restingToday;
     final list = _todayRoutines();
-    final pending = fit.pendingRoutinesOn(DateTime.now()).where((r) => r.exerciseIds.isNotEmpty).toList();
+    final pending = fit.pendingRoutinesOn(todayDate()).where((r) => r.exerciseIds.isNotEmpty).toList();
     final routine = pending.isNotEmpty ? pending.first : (list.isEmpty ? null : list.last);
     final exercises = routine == null || resting ? const <Exercise>[] : fit.routineExercises(routine).take(3).toList();
     final bar = gc.text.withValues(alpha: 0.14);
@@ -619,7 +619,7 @@ class _NfcSheetState extends State<_NfcSheet> with WidgetsBindingObserver {
           const SheetHandle(),
           const SizedBox(height: 16),
           Flexible(
-            child: SingleChildScrollView(
+            child: SheetScroll(
               child: AnimatedSize(
                 duration: const Duration(milliseconds: 420),
                 curve: Curves.easeInOutCubic,
@@ -924,7 +924,7 @@ class _TodaySheetState extends State<_TodaySheet> {
 
   Widget _body(BuildContext context) {
     final gc = context.gc;
-    final now = DateTime.now();
+    final now = todayDate();
     final resting = fit.restingToday;
     final routines = resting ? const <Routine>[] : _todayRoutines();
     final pendingIds = {for (final r in fit.pendingRoutinesOn(now)) r.id};
@@ -1009,7 +1009,7 @@ class _TodaySheetState extends State<_TodaySheet> {
           if (exercises.isNotEmpty) ...[
             const SizedBox(height: 16),
             Flexible(
-              child: SingleChildScrollView(
+              child: SheetScroll(
                 child: Container(
                   decoration: BoxDecoration(color: gc.bgRaised2, borderRadius: BorderRadius.circular(20)),
                   clipBehavior: Clip.antiAlias,

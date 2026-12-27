@@ -7,6 +7,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/l10n.dart';
 import '../services/media_store.dart';
+import '../services/photo_date.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
@@ -15,7 +16,8 @@ import '../widgets/sheet_page.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/file_thumb.dart';
 import '../widgets/photo_source_sheet.dart';
-import '../widgets/ui_kit.dart';
+import '../widgets/ui_kit.dart';
+
 import '../widgets/local_image.dart';
 
 class MomentsScreen extends StatefulWidget {
@@ -146,7 +148,7 @@ class _MomentsScreenState extends State<MomentsScreen> {
   Widget _stats(GymColors gc, List<Moment> shots) {
     final now = DateTime.now();
     final month = shots.where((m) => m.date.year == now.year && m.date.month == now.month).length;
-    final days = {for (final m in shots) DateTime(m.date.year, m.date.month, m.date.day)}.length;
+    final days = {for (final m in shots) dayOf(m.date)}.length;
     Widget cell(String value, String label) => Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             RollIn(value, style: AppTheme.f(26, weight: FontWeight.w800, color: gc.text, height: 1.05)),
@@ -183,9 +185,9 @@ class _MomentsScreenState extends State<MomentsScreen> {
 
   String _bucket(DateTime d) {
     final now = DateTime.now();
-    final day = DateTime(d.year, d.month, d.day);
-    final today = DateTime(now.year, now.month, now.day);
-    final days = today.difference(day).inDays;
+    final day = dayOf(d);
+    final today = todayDate();
+    final days = daysBetween(day, today);
     if (days <= 0) return titleCase(t.today);
     if (days < 7) return titleCase(t.thisWeek);
     if (d.year == now.year) return t.monthName(d.month);
@@ -285,9 +287,18 @@ class _MomentsScreenState extends State<MomentsScreen> {
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 5),
                 color: Colors.black.withValues(alpha: 0.45),
-                child: Text(t.shortDate(moment.date),
-                    textAlign: TextAlign.center,
-                    style: AppTheme.f(10.5, weight: FontWeight.w600, color: Colors.white)),
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Flexible(
+                    child: Text(t.shortDate(moment.date),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.f(10.5, weight: FontWeight.w600, color: Colors.white)),
+                  ),
+                  if (moment.note.isNotEmpty) ...[
+                    const SizedBox(width: 4),
+                    const Icon(PhosphorIconsRegular.notePencil, size: 11, color: Colors.white),
+                  ],
+                ]),
               ),
             ),
           ],
@@ -302,7 +313,7 @@ Future<void> addMomentsFrom(ImageSource source, {DateTime? date}) async {
     if (source == ImageSource.gallery) {
       final shots = await ImagePicker().pickMultiImage(maxWidth: 1440, maxHeight: 1920, imageQuality: 88);
       for (final shot in shots) {
-        await fit.addMoment(shot.path, date: date);
+        await fit.addMoment(shot.path, date: date ?? photoTakenAt(await shot.readAsBytes()));
       }
       return;
     }
@@ -367,7 +378,7 @@ class _PhotoView extends StatelessWidget {
                 ),
                 Center(
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 86, 24, 36),
+                    padding: const EdgeInsets.fromLTRB(24, 86, 24, 150),
                     child: Hero(
                       tag: moment.file,
                       flightShuttleBuilder: _photoFlight(path),
@@ -379,16 +390,23 @@ class _PhotoView extends StatelessWidget {
                   ),
                 ),
                 Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 54,
+                  left: 32,
+                  right: 32,
+                  bottom: 40,
                   child: Opacity(
                     opacity: v,
-                    child: Text(
-                      t.fullDate(moment.date),
-                      textAlign: TextAlign.center,
-                      style: AppTheme.f(13, weight: FontWeight.w600, color: gc.textSecondary),
-                    ),
+                    child: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Text(
+                        t.fullDate(moment.date),
+                        textAlign: TextAlign.center,
+                        style: AppTheme.f(13, weight: FontWeight.w600, color: gc.textSecondary),
+                      ),
+                      const SizedBox(height: 12),
+                      ListenableBuilder(
+                        listenable: fit,
+                        builder: (context, _) => _MomentNote(file: moment.file, note: fit.noteOf(moment.file)),
+                      ),
+                    ]),
                   ),
                 ),
               ],
@@ -396,6 +414,61 @@ class _PhotoView extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _MomentNote extends StatelessWidget {
+  const _MomentNote({required this.file, required this.note});
+
+  final String file;
+  final String note;
+
+  Future<void> _edit(BuildContext context) async {
+    final v = await askText(context,
+        title: t.momentNoteTitle, initial: note, hint: t.momentNoteHint, allowEmpty: true, maxLines: 3);
+    if (v == null) return;
+    HapticFeedback.selectionClick();
+    fit.setMomentNote(file, v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gc = context.gc;
+    final child = note.isEmpty
+        ? Container(
+            height: 36,
+            padding: const EdgeInsetsDirectional.fromSTEB(12, 0, 14, 0),
+            decoration: BoxDecoration(color: gc.bgRaised.withValues(alpha: 0.9), borderRadius: BorderRadius.circular(100)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(PhosphorIconsRegular.notePencil, size: 15, color: gc.textSecondary),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(t.momentAddNote,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.f(13, weight: FontWeight.w600, color: gc.textSecondary)),
+              ),
+            ]),
+          )
+        : Text.rich(
+            TextSpan(children: [
+              TextSpan(text: note),
+              const TextSpan(text: '  '),
+              WidgetSpan(
+                alignment: PlaceholderAlignment.middle,
+                child: Icon(PhosphorIconsRegular.pencilSimple, size: 13, color: gc.textTertiary),
+              ),
+            ]),
+            textAlign: TextAlign.center,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: AppTheme.f(14.5, weight: FontWeight.w600, color: gc.text, height: 1.35),
+          );
+    return Semantics(
+      button: true,
+      label: note.isEmpty ? t.momentAddNote : t.momentNoteTitle,
+      child: Pressable(scale: 0.97, onTap: () => _edit(context), child: child),
     );
   }
 }

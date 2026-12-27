@@ -8,12 +8,15 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../app/desktop.dart';
 import '../l10n/l10n.dart';
 import '../models/progress_shot.dart';
+import '../models/exercise.dart' show exerciseName;
 import '../models/workout.dart';
 import '../services/food_library.dart' show foldText;
 import '../services/media_store.dart';
 import '../state/fit_state.dart';
+import '../widgets/detailed_muscle_breakdown.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/snow.dart';
 import '../widgets/body_map.dart';
 import '../widgets/check_in.dart';
 import '../widgets/charts.dart';
@@ -35,7 +38,10 @@ import '../widgets/set_kind.dart';
 import '../widgets/ui_kit.dart';
 import 'session_photos.dart';
 import 'share_sheet.dart';
+import 'sticker_screen.dart';
 import 'start_sheet.dart';
+import 'trend_screen.dart';
+import '../widgets/muscle_goals_sheet.dart';
 
 class ProgressScreen extends StatelessWidget {
   const ProgressScreen({super.key});
@@ -50,10 +56,8 @@ class ProgressScreen extends StatelessWidget {
     final header = Row(
       children: [
         Expanded(
-          child: Text(t.progressTitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTheme.f(30, weight: FontWeight.w800, color: gc.text, letterSpacing: -0.8, height: 1.1)),
+          child: FitText(t.progressTitle,
+                      style: AppTheme.f(30, weight: FontWeight.w800, color: gc.text, letterSpacing: -0.8, height: 1.1)),
         ),
         const SizedBox(width: 12),
         _headerActions(context, gc),
@@ -64,8 +68,8 @@ class ProgressScreen extends StatelessWidget {
       _heroRow(context, gc, change, bw),
       _consistency(context, gc),
       _totals(gc),
-      const _MuscleMapCard(),
-      if (fit.sessions.isNotEmpty) const MuscleRadarCard(),
+      _MuscleMapCard(),
+      if (fit.sessions.isNotEmpty) MuscleRadarCard(),
       ..._blocks(context, gc, bw, split, prs),
       if (fit.sessions.isNotEmpty && _missing.isNotEmpty) _setupCard(context, gc),
     ];
@@ -88,18 +92,14 @@ class ProgressScreen extends StatelessWidget {
       id: 'progress',
       child: SafeArea(
       bottom: false,
-      child: SingleChildScrollView(
+      child: ListView(
         clipBehavior: Clip.none,
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: riseAll([
+        children: riseAll([
             Row(
               children: [
                 Expanded(
-                  child: Text(t.progressTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                  child: FitText(t.progressTitle,
                       style: AppTheme.f(30, weight: FontWeight.w800, color: gc.text, letterSpacing: -0.8, height: 1.1)),
                 ),
                 const SizedBox(width: 12),
@@ -117,10 +117,10 @@ class ProgressScreen extends StatelessWidget {
             const SizedBox(height: 12),
             _totals(gc),
             const SizedBox(height: 12),
-            const _MuscleMapCard(),
+            _MuscleMapCard(),
             if (fit.sessions.isNotEmpty) ...[
               const SizedBox(height: 12),
-              const MuscleRadarCard(),
+              MuscleRadarCard(),
             ],
             for (final block in _blocks(context, gc, bw, split, prs)) ...[
               const SizedBox(height: 12),
@@ -131,7 +131,6 @@ class ProgressScreen extends StatelessWidget {
               _setupCard(context, gc),
             ],
           ]),
-        ),
       ),
       ),
     );
@@ -200,7 +199,7 @@ class ProgressScreen extends StatelessWidget {
               child: FitText(label.toUpperCase(),
                   style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
             ),
-            ?badge,
+            if (badge != null) ...[const SizedBox(width: 8), badge],
           ]),
           const SizedBox(height: 10),
           FittedBox(
@@ -241,7 +240,7 @@ class ProgressScreen extends StatelessWidget {
     return Row(mainAxisSize: MainAxisSize.min, children: [
       Icon(up ? PhosphorIconsBold.trendUp : PhosphorIconsBold.trendDown, size: 11, color: color),
       const SizedBox(width: 3),
-      Text('${pct.abs()}%', style: AppTheme.f(11, weight: FontWeight.w700, color: color)),
+      Text('${pct.abs()}\u00A0%', style: AppTheme.f(11, weight: FontWeight.w700, color: color)),
     ]);
   }
 
@@ -299,7 +298,7 @@ class ProgressScreen extends StatelessWidget {
   }
 
   Widget _consistency(BuildContext context, GymColors gc) {
-    return Container(
+    final card = Container(
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
       decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
       child: Column(
@@ -355,7 +354,7 @@ class ProgressScreen extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,
-                child: Text(t.streakDays(fit.currentStreak),
+                child: Text(firstUp(t.streakDays(fit.currentStreak)),
                     maxLines: 1, style: AppTheme.f(12.5, weight: FontWeight.w600, color: gc.text)),
               ),
             ),
@@ -373,6 +372,7 @@ class ProgressScreen extends StatelessWidget {
         ],
       ),
     );
+    return fit.festive ? SnowCap(seed: 7, child: card) : card;
   }
 
   Widget _totals(GymColors gc) {
@@ -406,9 +406,13 @@ class ProgressScreen extends StatelessWidget {
     final start = fit.weekStartDate;
     final sets = List<int>.filled(7, 0);
     for (final session in fit.sessions) {
-      final day = DateTime(session.day.year, session.day.month, session.day.day);
-      final i = day.difference(start).inDays;
-      if (i >= 0 && i < 7) sets[i] += session.setCount;
+      final day = session.dayKey;
+      final i = daysBetween(start, day);
+      if (i < 0 || i >= 7) continue;
+      for (final e in session.exercises) {
+        final ex = fit.exerciseById(e.id);
+        if (ex == null || fit.kindOf(ex) != 'stretch') sets[i] += e.workingSets.length;
+      }
     }
     final top = sets.fold(0, (m, v) => v > m ? v : m);
     final todayIndex = fit.todayIndex;
@@ -605,6 +609,11 @@ class ProgressScreen extends StatelessWidget {
   }
 
   Widget _timelineCard(GymColors gc) {
+    final card = _timelineBody(gc);
+    return fit.festive ? SnowCap(seed: 13, from: 0.55, depth: 0.85, child: card) : card;
+  }
+
+  Widget _timelineBody(GymColors gc) {
     final pair = fit.comparePair;
     final last = fit.lastEntry;
     final left = fit.daysUntilPhoto;
@@ -1103,11 +1112,21 @@ class _BodyweightSheetState extends State<_BodyweightSheet> {
     );
   }
 
-  List<(DateTime, double)> _weeks(List<BodyweightEntry> all) {
+  String _groupBy(List<BodyweightEntry> shown) {
+    if (_days == 30 || _days == 90) return 'week';
+    if (_days == 365 || shown.isEmpty) return 'month';
+    return shown.last.date.difference(shown.first.date).inDays > 730 ? 'year' : 'month';
+  }
+
+  List<(DateTime, double)> _groups(List<BodyweightEntry> entries, String by) {
     final sums = <DateTime, (double, int)>{};
-    for (final e in all) {
-      final d = DateTime(e.date.year, e.date.month, e.date.day);
-      final start = shiftDays(d, -((d.weekday - fit.weekStartDay + 7) % 7));
+    for (final e in entries) {
+      final d = dayOf(e.date);
+      final start = switch (by) {
+        'year' => DateTime(d.year),
+        'month' => DateTime(d.year, d.month),
+        _ => shiftDays(d, -((d.weekday - fit.weekStartDay + 7) % 7)),
+      };
       final (sum, n) = sums[start] ?? (0.0, 0);
       sums[start] = (sum + e.kg, n + 1);
     }
@@ -1115,8 +1134,20 @@ class _BodyweightSheetState extends State<_BodyweightSheet> {
     return [for (final k in keys) (k, sums[k]!.$1 / sums[k]!.$2)];
   }
 
+  String _groupLabel(DateTime d, String by, {bool short = false}) => switch (by) {
+        'year' => '${d.year}',
+        'month' => short ? t.shortMonthYear(d) : t.monthYear(d),
+        _ => short ? t.shortDate(d) : t.weekOfDate(t.shortDate(d)),
+      };
+
+  String _groupTitle(String by) => switch (by) {
+        'year' => t.yearlyAvgTitle,
+        'month' => t.monthlyAvgTitle,
+        _ => t.weeklyAvgTitle,
+      };
+
   Widget _kicker(GymColors gc, String text) => Padding(
-        padding: const EdgeInsets.only(left: 4, top: 22, bottom: 10),
+        padding: const EdgeInsetsDirectional.only(start: 4, top: 22, bottom: 10),
         child: Text(text.toUpperCase(),
             style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
       );
@@ -1129,7 +1160,7 @@ class _BodyweightSheetState extends State<_BodyweightSheet> {
       builder: (context, _) {
         final all = [...fit.bodyweight]..sort((a, b) => a.date.compareTo(b.date));
         final trend = fit.bodyweightTrend;
-        final from = _days == 0 ? null : shiftDays(DateTime.now(), -_days);
+        final from = _days == 0 ? null : shiftDays(todayDate(), -_days);
         bool inRange(BodyweightEntry e) => from == null || !e.date.isBefore(from);
         final shown = all.where(inRange).toList();
         final trendShown = trend.where(inRange).toList();
@@ -1137,12 +1168,17 @@ class _BodyweightSheetState extends State<_BodyweightSheet> {
         final kg = latest?.kg ?? 0.0;
         final goal = fit.weightGoalKg;
         final diff = goal > 0 && kg > 0 ? goal - kg : 0.0;
-        final weeks = _weeks(all);
-        final recentWeeks = weeks.length > 8 ? weeks.sublist(weeks.length - 8) : weeks;
+        final by = _groupBy(shown);
+        final groups = _groups(shown, by);
+        final recentGroups = groups.length > 13 ? groups.sublist(groups.length - 13) : groups;
+        final every = (recentGroups.length / 5).ceil();
+        bool labeled(int i) => (recentGroups.length - 1 - i) % every == 0;
+        final rows = recentGroups.length > 6 ? recentGroups.sublist(recentGroups.length - 6) : recentGroups;
+        final fat = bodyfatByDay();
         return Container(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.9),
           decoration: sheetDecoration(gc),
-          child: SingleChildScrollView(
+          child: SheetScroll(
             padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + MediaQuery.paddingOf(context).bottom),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1183,11 +1219,15 @@ class _BodyweightSheetState extends State<_BodyweightSheet> {
                 ),
                 const SizedBox(height: 16),
                 if (shown.length >= 2)
-                  TrendChart(
-                    values: [for (final e in shown) fit.toDisplayWeight(e.kg)],
-                    height: 130,
-                    color: gc.info,
-                    scale: fmt,
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => openBodyweightTrend(context),
+                    child: TrendChart(
+                      values: [for (final e in shown) fit.toDisplayWeight(e.kg)],
+                      height: 130,
+                      color: gc.info,
+                      scale: fmt,
+                    ),
                   )
                 else
                   Padding(
@@ -1196,6 +1236,13 @@ class _BodyweightSheetState extends State<_BodyweightSheet> {
                         textAlign: TextAlign.center, style: AppTheme.s(13, color: gc.textSecondary)),
                   ),
                 const SizedBox(height: 16),
+                GhostButton(
+                  label: sentenceCase(t.logBodyweight),
+                  icon: PhosphorIconsBold.plus,
+                  highlight: true,
+                  onTap: () => showLogBodyweightSheet(context),
+                ),
+                const SizedBox(height: 12),
                 ToolGroup([
                   ToolRow(
                     label: t.weightGoalLabel,
@@ -1227,14 +1274,18 @@ class _BodyweightSheetState extends State<_BodyweightSheet> {
                   _kicker(gc, t.paceTitle),
                   _paceCard(gc),
                 ],
-                if (recentWeeks.length >= 2) ...[
-                  _kicker(gc, t.weeklyAvgTitle),
+                if (recentGroups.length >= 2) ...[
+                  _kicker(gc, _groupTitle(by)),
                   SoftCard(
                     radius: 22,
                     padding: const EdgeInsets.fromLTRB(12, 16, 12, 10),
                     child: ValueLineChart(
-                      values: [for (final w in recentWeeks) fit.toDisplayWeight(w.$2)],
-                      labels: [for (final w in recentWeeks) t.shortDate(w.$1)],
+                      values: [for (final w in recentGroups) fit.toDisplayWeight(w.$2)],
+                      labels: [
+                        for (var i = 0; i < recentGroups.length; i++)
+                          labeled(i) ? _groupLabel(recentGroups[i].$1, by, short: true) : '',
+                      ],
+                      tags: [for (var i = 0; i < recentGroups.length; i++) labeled(i) ? null : ''],
                       format: (v) => fmt((v * 10).round() / 10),
                       color: gc.info,
                       goal: goal > 0 ? fit.toDisplayWeight(goal) : null,
@@ -1247,23 +1298,26 @@ class _BodyweightSheetState extends State<_BodyweightSheet> {
                     radius: 22,
                     padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                     child: Column(children: [
-                      for (var i = recentWeeks.length - 1; i >= 0; i--)
+                      for (var i = rows.length - 1; i >= 0; i--)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8),
                           child: Row(children: [
                             Expanded(
-                              child: Text(t.weekOfDate(t.shortDate(recentWeeks[i].$1)),
+                              child: Text(_groupLabel(rows[i].$1, by),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: AppTheme.s(12.5, color: gc.textSecondary)),
                             ),
-                            Text(fit.weightLabel(recentWeeks[i].$2),
+                            Text(fit.weightLabel(rows[i].$2),
                                 style: AppTheme.f(13.5, weight: FontWeight.w800, color: gc.text)),
                             SizedBox(
                               width: 74,
-                              child: i == 0
+                              child: i == 0 && rows.length == recentGroups.length
                                   ? const SizedBox.shrink()
                                   : Text(
-                                      _signed(recentWeeks[i].$2 - recentWeeks[i - 1].$2),
-                                      textAlign: TextAlign.right,
+                                      _signed(rows[i].$2 -
+                                          recentGroups[recentGroups.length - rows.length + i - 1].$2),
+                                      textAlign: TextAlign.end,
                                       style: AppTheme.f(12, weight: FontWeight.w700, color: gc.textTertiary),
                                     ),
                             ),
@@ -1276,46 +1330,20 @@ class _BodyweightSheetState extends State<_BodyweightSheet> {
                   _kicker(gc, t.bodyweightHistory),
                   SoftCard(
                     radius: 22,
-                    padding: const EdgeInsets.only(left: 16),
+                    padding: EdgeInsets.zero,
                     child: Column(children: [
-                      for (final e in all.reversed.take(30))
-                        Row(children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(t.shortDateYear(e.date), style: AppTheme.s(12.5, color: gc.textSecondary)),
-                                if (e.note.isNotEmpty)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 2, bottom: 6, right: 8),
-                                    child: Text(e.note,
-                                        maxLines: 3,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textTertiary, height: 1.3)),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          Text(fit.weightLabel(e.kg), style: AppTheme.f(13.5, weight: FontWeight.w700, color: gc.text)),
-                          Semantics(
-                            button: true,
-                            label: '${t.delete} ${fit.weightLabel(e.kg)}',
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => fit.deleteBodyweight(e),
-                              child: SizedBox(
-                                width: 46,
-                                height: 42,
-                                child: Icon(PhosphorIconsRegular.trash, size: 14, color: gc.textTertiary),
-                              ),
-                            ),
-                          ),
-                        ]),
+                      for (final e in all.reversed.take(_recentWeights)) BodyweightRow(entry: e, fat: fat),
                     ]),
                   ),
+                  if (all.length > _recentWeights) ...[
+                    const SizedBox(height: 10),
+                    GhostButton(
+                      label: '${t.healthSeeAll} · ${all.length}',
+                      icon: PhosphorIconsRegular.listBullets,
+                      onTap: () => showAllBodyweights(context),
+                    ),
+                  ],
                 ],
-                const SizedBox(height: 18),
-                PrimaryButton(label: sentenceCase(t.logBodyweight), onTap: () => showLogBodyweightSheet(context)),
               ],
             ),
           ),
@@ -1324,6 +1352,133 @@ class _BodyweightSheetState extends State<_BodyweightSheet> {
     );
   }
 }
+
+const _recentWeights = 10;
+
+Map<DateTime, double> bodyfatByDay() => {
+      for (final m in fit.measureHistory('bodyfat').reversed) dayOf(m.date): m.value,
+    };
+
+Future<void> _deleteBodyweight(BuildContext context, BodyweightEntry e) async {
+  final ok = await askConfirm(context,
+      title: t.weightDeleteTitle,
+      body: '${fit.weightLabel(e.kg)} · ${t.shortDateYear(e.date)}',
+      confirmLabel: t.delete,
+      danger: true);
+  if (ok) fit.deleteBodyweight(e);
+}
+
+class BodyweightRow extends StatelessWidget {
+  const BodyweightRow({super.key, required this.entry, required this.fat});
+
+  final BodyweightEntry entry;
+  final Map<DateTime, double> fat;
+
+  @override
+  Widget build(BuildContext context) {
+    final gc = context.gc;
+    final e = entry;
+    final bf = fat[dayOf(e.date)];
+    return Row(children: [
+      Expanded(
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 16, top: 8, bottom: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(t.shortDateYear(e.date), style: AppTheme.s(12.5, color: gc.textSecondary)),
+              if (bf != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text('${t.measureName('bodyfat')} · ${fit.measureLabel('bodyfat', bf)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.f(11.5, weight: FontWeight.w600, color: gc.textTertiary)),
+                ),
+              if (e.note.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(top: 2, end: 8),
+                  child: Text(e.note,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textTertiary, height: 1.3)),
+                ),
+            ],
+          ),
+        ),
+      ),
+      Text(fit.weightLabel(e.kg), style: AppTheme.f(13.5, weight: FontWeight.w700, color: gc.text)),
+      Semantics(
+        button: true,
+        label: '${t.delete} ${fit.weightLabel(e.kg)}',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _deleteBodyweight(context, e),
+          child: SizedBox(
+            width: 46,
+            height: 42,
+            child: Icon(PhosphorIconsRegular.trash, size: 14, color: gc.textTertiary),
+          ),
+        ),
+      ),
+    ]);
+  }
+}
+
+Future<void> showAllBodyweights(BuildContext context) => showAppSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (sheet) => AnimatedBuilder(
+        animation: fit,
+        builder: (sheet, _) {
+          final gc = sheet.gc;
+          final all = [...fit.bodyweight]..sort((a, b) => b.date.compareTo(a.date));
+          final fat = bodyfatByDay();
+          final months = <DateTime, List<BodyweightEntry>>{};
+          for (final e in all) {
+            months.putIfAbsent(DateTime(e.date.year, e.date.month), () => []).add(e);
+          }
+          return Container(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.9),
+            decoration: sheetDecoration(gc),
+            child: SheetScroll(
+              padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + MediaQuery.paddingOf(sheet).bottom),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SheetHandle(),
+                  const SizedBox(height: 16),
+                  SheetTitle(sentenceCase(t.bodyweightHistory), subtitle: t.bodyweightLabel),
+                  for (final m in months.entries) ...[
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(start: 4, top: 18, bottom: 10),
+                      child: Row(children: [
+                        Expanded(
+                          child: Text(t.monthYear(m.key).toUpperCase(),
+                              style: AppTheme.f(10.5,
+                                  weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
+                        ),
+                        Text(
+                            fit.weightLabel(m.value.fold<double>(0, (a, e) => a + e.kg) / m.value.length),
+                            style: AppTheme.f(11.5, weight: FontWeight.w700, color: gc.textTertiary)),
+                      ]),
+                    ),
+                    SoftCard(
+                      radius: 22,
+                      padding: EdgeInsets.zero,
+                      child: Column(children: [
+                        for (final e in m.value) BodyweightRow(entry: e, fat: fat),
+                      ]),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
 
 class _MuscleMapCard extends StatefulWidget {
   const _MuscleMapCard();
@@ -1388,7 +1543,7 @@ class _MuscleMapCardState extends State<_MuscleMapCard> {
           const SizedBox(height: 14),
           Container(
             constraints: const BoxConstraints(minHeight: 36),
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: focus != null
                 ? _readout(gc, focus, sets[focus] ?? 0, heat[focus] ?? 0)
                 : Text(
@@ -1400,26 +1555,41 @@ class _MuscleMapCardState extends State<_MuscleMapCard> {
                     style: AppTheme.s(13, color: gc.textSecondary),
                   ),
           ),
-          if (sets.isNotEmpty) ..._muscleList(gc, sets, heat),
+          if (sets.isNotEmpty) ...[
+            ..._muscleList(gc, heat),
+            DetailedMuscleBreakdown(week: week),
+          ],
         ],
       ),
     );
   }
 
-  List<Widget> _muscleList(GymColors gc, Map<String, double> sets, Map<String, double> heat) {
-    final ids = sets.keys.toList()..sort((a, b) => sets[b]!.compareTo(sets[a]!));
+  List<Widget> _muscleList(GymColors gc, Map<String, double> heat) {
+    final rows = fit.muscleProgress(_days);
+    final goals = rows.where((r) => r.target > 0).toList();
+    final met = goals.where((r) => r.sets >= r.target - 0.01).length;
+    String n(double v) => fmt((v * 2).round() / 2);
     return [
       const SizedBox(height: 10),
-      Divider(height: 1, thickness: 1, color: gc.border),
+      Divider(height: 1, thickness: 1, color: gc.border.withValues(alpha: 0.6)),
       GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => setState(() => _list = !_list),
         child: SizedBox(
-          height: 44,
+          height: 50,
           child: Row(children: [
             Expanded(
-              child: Text(t.muscleSetsList,
-                  style: AppTheme.f(13.5, weight: FontWeight.w600, color: gc.text)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
+                Text(t.muscleSetsList,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.f(13.5, weight: FontWeight.w600, color: gc.text)),
+                if (goals.isNotEmpty)
+                  Text(t.muscleGoalsMet(met, goals.length),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.f(11.5, weight: FontWeight.w500, color: gc.textTertiary)),
+              ]),
             ),
             AnimatedRotation(
               turns: _list ? 0.5 : 0,
@@ -1436,7 +1606,7 @@ class _MuscleMapCardState extends State<_MuscleMapCard> {
         child: !_list
             ? const SizedBox(width: double.infinity)
             : Column(children: [
-                for (final id in ids)
+                for (final (:id, :sets, :target) in rows)
                   GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => setState(() => _focus = _focus == id ? null : id),
@@ -1455,11 +1625,11 @@ class _MuscleMapCardState extends State<_MuscleMapCard> {
                                   weight: _focus == id ? FontWeight.w800 : FontWeight.w600, color: gc.text)),
                         ),
                         SizedBox(
-                          width: 64,
+                          width: 56,
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(100),
                             child: LinearProgressIndicator(
-                              value: heat[id] ?? 0,
+                              value: target <= 0 ? 0 : (sets / target).clamp(0.0, 1.0),
                               minHeight: 5,
                               color: heatColor(gc, heat[id] ?? 0),
                               backgroundColor: gc.bgRaised2,
@@ -1467,10 +1637,24 @@ class _MuscleMapCardState extends State<_MuscleMapCard> {
                           ),
                         ),
                         SizedBox(
-                          width: 44,
-                          child: Text(fmt((sets[id]! * 2).round() / 2),
-                              textAlign: TextAlign.end,
-                              style: AppTheme.f(16, weight: FontWeight.w800, color: gc.text)),
+                          width: 66,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: Ltr(
+                              child: Text.rich(
+                                TextSpan(children: [
+                                  TextSpan(
+                                      text: n(sets),
+                                      style: AppTheme.f(16, weight: FontWeight.w800, color: gc.text)),
+                                  if (target > 0)
+                                    TextSpan(
+                                        text: ' / ${n(target)}',
+                                        style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textTertiary)),
+                                ]),
+                              ),
+                            ),
+                          ),
                         ),
                       ]),
                     ),
@@ -1483,10 +1667,30 @@ class _MuscleMapCardState extends State<_MuscleMapCard> {
   Widget _header(GymColors gc) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(t.muscleMap,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
+          Row(children: [
+            Expanded(
+              child: Text(t.muscleMap,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
+            ),
+            Pressable(
+              scale: 0.94,
+              onTap: () => _days == 0 ? showMuscleRecoverySheet(context) : showMuscleGoalsSheet(context),
+              child: Container(
+                height: 30,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(color: gc.bgRaised2, borderRadius: BorderRadius.circular(15)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(_days == 0 ? PhosphorIconsRegular.slidersHorizontal : PhosphorIconsRegular.target,
+                      size: 14, color: gc.text),
+                  const SizedBox(width: 5),
+                  Text(_days == 0 ? t.recoveryAdjust : t.muscleGoalsEdit,
+                      style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.text)),
+                ]),
+              ),
+            ),
+          ]),
           const SizedBox(height: 10),
           Align(
             alignment: AlignmentDirectional.centerStart,
@@ -1548,7 +1752,7 @@ class _MuscleMapCardState extends State<_MuscleMapCard> {
           const SizedBox(height: 14),
           Container(
             constraints: const BoxConstraints(minHeight: 36),
-            alignment: Alignment.centerLeft,
+            alignment: AlignmentDirectional.centerStart,
             child: focus != null
                 ? Row(children: [
                     Container(
@@ -1563,6 +1767,7 @@ class _MuscleMapCardState extends State<_MuscleMapCard> {
                       child: Text(days[focus] == null ? t.neverTrained : t.trainedAgo(days[focus]!),
                           style: AppTheme.s(13, color: gc.textSecondary)),
                     ),
+                    _browse(gc, focus),
                   ])
                 : Text(
                     empty
@@ -1656,7 +1861,7 @@ class _MuscleMapCardState extends State<_MuscleMapCard> {
             alignment: Alignment.topCenter,
             child: Container(
               constraints: const BoxConstraints(minHeight: 36),
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               child: focus == null
                   ? Text(t.recoveryHint, style: AppTheme.s(13, color: gc.textSecondary))
                   : _recoveryReadout(gc, focus, recovery[focus] ?? 1),
@@ -1678,7 +1883,7 @@ class _MuscleMapCardState extends State<_MuscleMapCard> {
     String when(int h) => h < 48 ? '$h h' : '${(h / 24).round()} ${t.unitDays}';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
-        Text(t.muscle(id), style: AppTheme.f(15, weight: FontWeight.w700, color: gc.text)),
+        Flexible(child: FitText(t.muscle(id), style: AppTheme.f(15, weight: FontWeight.w700, color: gc.text))),
         const SizedBox(width: 8),
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -1686,7 +1891,7 @@ class _MuscleMapCardState extends State<_MuscleMapCard> {
           child: Text(label, style: AppTheme.f(11, weight: FontWeight.w700, color: color)),
         ),
         const Spacer(),
-        Text('${(value * 100).round()}%', style: AppTheme.d(20, weight: FontWeight.w800, color: gc.text)),
+        Text('${(value * 100).round()}\u00A0%', style: AppTheme.d(20, weight: FontWeight.w800, color: gc.text)),
       ]),
       const SizedBox(height: 10),
       LayoutBuilder(builder: (context, box) {
@@ -1728,14 +1933,19 @@ class _MuscleMapCardState extends State<_MuscleMapCard> {
         );
       }),
       const SizedBox(height: 10),
-      Text(
-        [
-          if (toMid != null) t.recoveringIn(when(toMid)),
-          if (toReady != null) t.readyIn(when(toReady)),
-          if (toReady == null) t.recoveryReadyNow,
-        ].join(' · '),
-        style: AppTheme.s(12.5, color: gc.textSecondary),
-      ),
+      Row(children: [
+        Expanded(
+          child: Text(
+            [
+              if (toMid != null) t.recoveringIn(when(toMid)),
+              if (toReady != null) t.readyIn(when(toReady)),
+              if (toReady == null) t.recoveryReadyNow,
+            ].join(' · '),
+            style: AppTheme.s(12.5, color: gc.textSecondary),
+          ),
+        ),
+        _browse(gc, id),
+      ]),
     ]);
   }
 
@@ -1753,7 +1963,27 @@ class _MuscleMapCardState extends State<_MuscleMapCard> {
         child: Text('${t.setCount(sets.round())} · ${t.ofTarget((heat * 100).round())}',
             style: AppTheme.s(13, color: gc.textSecondary)),
       ),
+      _browse(gc, id),
     ]);
+  }
+
+  Widget _browse(GymColors gc, String id) {
+    if (!fit.canBrowseMuscle(id)) return const SizedBox.shrink();
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => fit.browseMuscle(id),
+      child: Semantics(
+        button: true,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.only(start: 10, top: 8, bottom: 8),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(t.muscleSeeExercises, style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.accent)),
+            const SizedBox(width: 3),
+            Icon(PhosphorIconsBold.caretRight, size: 11, color: gc.accent),
+          ]),
+        ),
+      ),
+    );
   }
 }
 
@@ -1789,9 +2019,10 @@ class _StrengthCard extends StatelessWidget {
     String id,
     List<({String id, String name, int sessions})> tracked,
   ) {
-    final history = fit.exerciseHistory(id).reversed.toList();
-    final recent = history.length > 24 ? history.sublist(history.length - 24) : history;
-    final series = [for (final h in recent) (h.ex.bestOneRm * 10).round() / 10];
+    final days = fit.exerciseSeries(id, TrendKind.oneRm);
+    if (days.isEmpty) return [Text(t.strengthEmpty, style: AppTheme.s(13, color: gc.textSecondary))];
+    final recent = days.length > 24 ? days.sublist(days.length - 24) : days;
+    final series = [for (final h in recent) h.value];
     final first = series.first, last = series.last;
     final delta = last - first;
     final up = delta >= 0;
@@ -1831,18 +2062,24 @@ class _StrengthCard extends StatelessWidget {
       Row(
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          RichText(
-            text: TextSpan(
-              text: fit.weightValue(last),
-              style: AppTheme.d(34, weight: FontWeight.w800, color: gc.text),
-              children: [
+          Expanded(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Ltr(child: Text.rich(
                 TextSpan(
-                    text: ' ${fit.units}',
-                    style: AppTheme.d(15, weight: FontWeight.w700, color: gc.textSecondary)),
-              ],
+                  text: fit.weightValueFor(id, last),
+                  style: AppTheme.d(34, weight: FontWeight.w800, color: gc.text),
+                  children: [
+                    TextSpan(
+                        text: ' ${fit.unitsFor(id)}',
+                        style: AppTheme.d(15, weight: FontWeight.w700, color: gc.textSecondary)),
+                  ],
+                ),
+              )),
             ),
           ),
-          const Spacer(),
+          const SizedBox(width: 10),
           if (delta.abs() >= 0.1)
             Padding(
               padding: const EdgeInsets.only(bottom: 6),
@@ -1854,7 +2091,7 @@ class _StrengthCard extends StatelessWidget {
                   Icon(up ? PhosphorIconsBold.trendUp : PhosphorIconsBold.trendDown,
                       size: 12, color: up ? gc.sage : gc.accent),
                   const SizedBox(width: 4),
-                  Text('${up ? '+' : ''}${fit.weightLabel(delta)}',
+                  Text(ltr('${up ? '+' : '−'}${fit.weightValueFor(id, delta.abs())} ${fit.unitsFor(id)}'),
                       style: AppTheme.s(11.5, weight: FontWeight.w700, color: up ? gc.sage : gc.accent)),
                 ]),
               ),
@@ -1866,7 +2103,12 @@ class _StrengthCard extends StatelessWidget {
         _relative(gc, rel),
       ],
       const SizedBox(height: 12),
-      TrendChart(values: [for (final v in series) fit.toDisplayWeight(v)], height: 96, scale: fmt),
+      GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => openTrendScreen(context,
+            title: fit.exerciseById(id) == null ? '' : exerciseName(fit.exerciseById(id)!), series: exerciseTrendSeries(id)),
+        child: TrendChart(values: [for (final v in series) fit.toShownFor(id, v)], height: 96, scale: fmt),
+      ),
       const SizedBox(height: 8),
       Row(
         children: [
@@ -2183,7 +2425,7 @@ class _DaySheet extends StatelessWidget {
     return Container(
       decoration: sheetDecoration(gc),
       clipBehavior: Clip.antiAlias,
-      child: SingleChildScrollView(
+      child: SheetScroll(
         padding: sheetPad(context),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -2203,13 +2445,21 @@ class _DaySheet extends StatelessWidget {
                 Expanded(child: _stat(gc, t.setsCaps, '${s.sets}')),
                 const SizedBox(width: 10),
                 Expanded(child: _stat(gc, t.volume, fit.volumeLabel(s.volume))),
-                if (s.durationSec > 0) ...[
+                if (s.durationSec > 0 || fit.sessionsOn(date).length == 1) ...[
                   const SizedBox(width: 10),
-                  Expanded(child: _stat(gc, t.timeCaps, '${s.durationSec ~/ 60}m')),
+                  Expanded(
+                    child: _stat(
+                      gc,
+                      t.timeCaps,
+                      s.durationSec > 0 ? '${(s.durationSec / 60).round()}m' : '–',
+                      hint: t.editDuration,
+                      onTap: fit.sessionsOn(date).length == 1 ? () => _editDuration(context, fit.sessionsOn(date).single) : null,
+                    ),
+                  ),
                 ],
               ]),
               const SizedBox(height: 16),
-              Text(t.tapToEdit, style: AppTheme.s(11, color: gc.textTertiary)),
+              Text(t.dayTapHint, style: AppTheme.s(11.5, color: gc.textTertiary)),
               const SizedBox(height: 10),
               for (final logged in fit.sessionsOn(date)) ...[
                 _sessionHeader(context, gc, logged),
@@ -2235,71 +2485,121 @@ class _DaySheet extends StatelessWidget {
   }
 
   bool get _isFuture {
-    final now = DateTime.now();
-    return date.isAfter(DateTime(now.year, now.month, now.day, 23, 59));
+    return dayOf(date).isAfter(todayDate());
   }
 
   Widget _sessionHeader(BuildContext context, GymColors gc, LoggedSession s) {
     final title = fit.sessionTitle(s);
+    Widget icon(String label, IconData glyph, VoidCallback onTap) => Semantics(
+          button: true,
+          label: label,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: SizedBox(width: 40, height: 40, child: Icon(glyph, size: 18, color: gc.textSecondary)),
+          ),
+        );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Semantics(
-          button: true,
-          label: t.sessionName,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _renameSession(context, s),
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: Row(children: [
-                Expanded(
-                  child: Row(children: [
-                    Flexible(
-                      child: Text(
-                        title ?? t.nameWorkout,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: title == null
-                            ? AppTheme.f(13, weight: FontWeight.w600, color: gc.textTertiary)
-                            : AppTheme.f(16, weight: FontWeight.w700, color: gc.text),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Icon(PhosphorIconsRegular.pencilSimple, size: 13, color: gc.textTertiary),
-                  ]),
-                ),
-                Semantics(
-                  button: true,
-                  label: t.workoutFullView,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      fit.openWorkout(s);
-                    },
-                    child: SizedBox(
-                      width: 40,
-                      height: 36,
-                      child: Icon(PhosphorIconsRegular.arrowsOut, size: 16, color: gc.textSecondary),
+        Row(children: [
+          Expanded(
+            child: Semantics(
+              button: true,
+              label: t.sessionName,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _renameSession(context, s),
+                child: Row(children: [
+                  Flexible(
+                    child: Text(
+                      title ?? t.nameWorkout,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: title == null
+                          ? AppTheme.f(15, weight: FontWeight.w600, color: gc.textTertiary)
+                          : AppTheme.f(16, weight: FontWeight.w700, color: gc.text),
                     ),
                   ),
-                ),
-                if (fit.askCheckIn || s.sleep != null || s.energy != null) ...[
-                  const SizedBox(width: 8),
-                  _checkInPill(context, gc, s),
-                ],
-              ]),
+                  const SizedBox(width: 6),
+                  Icon(PhosphorIconsRegular.pencilSimple, size: 13, color: gc.textTertiary),
+                ]),
+              ),
             ),
           ),
-        ),
-        _sessionMeta(context, gc, s),
+          if (fit.askCheckIn || s.sleep != null || s.energy != null || fit.isCardioSession(s)) ...[
+            const SizedBox(width: 8),
+            _checkInPill(context, gc, s),
+            const SizedBox(width: 4),
+          ],
+          icon(t.moreOptions, PhosphorIconsRegular.dotsThree, () => _sessionMenu(context, s)),
+          icon(t.workoutFullView, PhosphorIconsRegular.arrowsOut, () {
+            Navigator.of(context).pop();
+            fit.openWorkout(s);
+          }),
+        ]),
+        if (fit.sessionsOn(date).length > 1) _sessionMeta(gc, s) else const SizedBox(height: 8),
         if (fit.momentsOf(s).isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 10),
+            padding: const EdgeInsets.only(top: 2, bottom: 12),
             child: SessionPhotos(s, framed: false),
           ),
       ],
+    );
+  }
+
+  Future<void> _routineFrom(BuildContext context, LoggedSession s) async {
+    final accent = context.gc.sage;
+    final name = await askText(context, title: t.routineName, initial: fit.sessionTitle(s) ?? t.newRoutineName);
+    if (name == null || !context.mounted || fit.routineFromLogged(s, name).isEmpty) return;
+    showNotchToast(context, t.savedAsRoutine, icon: PhosphorIconsFill.listChecks, accent: accent);
+  }
+
+  void _sessionMenu(BuildContext context, LoggedSession s) {
+    final gc = context.gc;
+    void go(BuildContext sheet, VoidCallback f) {
+      Navigator.pop(sheet);
+      f();
+    }
+
+    showAppSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheet) => Container(
+        padding: sheetPad(sheet),
+        decoration: sheetDecoration(gc),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const SheetHandle(),
+          const SizedBox(height: 16),
+          SheetTitle(fit.sessionTitle(s) ?? t.longDate(s.dayKey)),
+          const SizedBox(height: 14),
+          OptionGroup([
+            if (!fit.isSessionActive)
+              OptionItem(t.continueWorkout,
+                  icon: PhosphorIconsRegular.play, onTap: () => go(sheet, () => _confirmResume(context, s))),
+            OptionItem(t.stickerOpen,
+                icon: PhosphorIconsRegular.imageSquare,
+                onTap: () => go(sheet, () => showStickerEditor(context, s, prs: fit.recordsIn(s)))),
+            OptionItem(t.copyWorkout, icon: PhosphorIconsRegular.copy, onTap: () {
+              go(sheet, () {
+                Clipboard.setData(ClipboardData(text: fit.workoutText(s)));
+                showNotchToast(context, t.copiedDone, icon: PhosphorIconsRegular.copy, accent: gc.accent);
+              });
+            }),
+            OptionItem(t.editDuration,
+                icon: PhosphorIconsRegular.timer, onTap: () => go(sheet, () => _editDuration(context, s))),
+            OptionItem(t.historyAsRoutine,
+                icon: PhosphorIconsRegular.listPlus, onTap: () => go(sheet, () => _routineFrom(context, s))),
+            OptionItem(fit.allWarmup(s) ? t.historyUnmarkWarmup : t.historyAllWarmup,
+                icon: PhosphorIconsRegular.thermometerSimple,
+                onTap: () => go(sheet, () => fit.setAllWarmup(s, !fit.allWarmup(s)))),
+            OptionItem(t.deleteWorkout,
+                icon: PhosphorIconsRegular.trash,
+                danger: true,
+                onTap: () => go(sheet, () => _confirmDeleteWorkout(context, s))),
+          ]),
+        ]),
+      ),
     );
   }
 
@@ -2316,7 +2616,12 @@ class _DaySheet extends StatelessWidget {
               builder: (_, _) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 const SheetHandle(),
                 const SizedBox(height: 18),
-                CheckInCard(s, flat: true),
+                if (fit.isCardioSession(s)) ...[
+                  SessionFeelCard(s, flat: true),
+                  const SizedBox(height: 22),
+                ],
+                if (!fit.isCardioSession(s) || fit.askCheckIn || s.sleep != null || s.energy != null)
+                  CheckInCard(s, flat: true),
                 const SizedBox(height: 8),
               ]),
             ),
@@ -2325,10 +2630,10 @@ class _DaySheet extends StatelessWidget {
       );
 
   Widget _checkInPill(BuildContext context, GymColors gc, LoggedSession s) {
-    Widget part(IconData icon, int? v, Color color) => Row(mainAxisSize: MainAxisSize.min, children: [
+    Widget part(IconData icon, num? v, Color color) => Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(icon, size: 12, color: v == null ? gc.textTertiary : color),
           const SizedBox(width: 4),
-          Text(v == null ? '–' : '$v', style: AppTheme.s(11, weight: FontWeight.w700, color: gc.textSecondary)),
+          Text(v == null ? '–' : starsText(v.toDouble()), style: AppTheme.s(11, weight: FontWeight.w700, color: gc.textSecondary)),
         ]);
     return Semantics(
       button: true,
@@ -2340,9 +2645,15 @@ class _DaySheet extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(color: gc.bgRaised2, borderRadius: BorderRadius.circular(100)),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            part(PhosphorIconsRegular.moon, s.sleep, gc.sage),
-            const SizedBox(width: 8),
-            part(PhosphorIconsRegular.lightning, s.energy, gc.brass),
+            if (fit.isCardioSession(s)) ...[
+              part(PhosphorIconsRegular.star, s.stars, gc.accent),
+              const SizedBox(width: 8),
+              part(PhosphorIconsRegular.heartbeat, s.strain, gc.brass),
+            ] else ...[
+              part(PhosphorIconsRegular.moon, s.sleep, gc.sage),
+              const SizedBox(width: 8),
+              part(PhosphorIconsRegular.lightning, s.energy, gc.brass),
+            ],
           ]),
         ),
       ),
@@ -2355,94 +2666,18 @@ class _DaySheet extends StatelessWidget {
     if (name != null && name != current) fit.renameSession(s, name);
   }
 
-  Widget _sessionMeta(BuildContext context, GymColors gc, LoggedSession s) {
+  Widget _sessionMeta(GymColors gc, LoggedSession s) {
+    final parts = [
+      t.setCount(s.shownSetCount),
+      if (s.volume > 0) fit.volumeLabel(s.volume),
+      if (s.durationSec > 0) '${(s.durationSec / 60).round()} min',
+    ];
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Row(children: [
-              Flexible(
-                child: Text(
-                  '${t.setCount(s.setCount)} · ${fit.volumeLabel(s.volume)}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.s(11, weight: FontWeight.w600, color: gc.textTertiary, letterSpacing: 1),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Semantics(
-                button: true,
-                label: t.editDuration,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => _editDuration(context, s),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: gc.bgRaised2,
-                      borderRadius: BorderRadius.circular(100),
-                    ),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Icon(PhosphorIconsRegular.timer, size: 12, color: gc.textSecondary),
-                      const SizedBox(width: 5),
-                      Text(s.durationSec > 0 ? '${(s.durationSec / 60).round()} min' : '– min',
-                          style: AppTheme.s(11, weight: FontWeight.w700, color: gc.textSecondary)),
-                    ]),
-                  ),
-                ),
-              ),
-            ]),
-          ),
-          Semantics(
-            button: true,
-            label: t.copyWorkout,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                Clipboard.setData(ClipboardData(text: fit.workoutText(s)));
-                showNotchToast(context, t.copiedDone, icon: PhosphorIconsRegular.copy, accent: gc.accent);
-              },
-              child: SizedBox(
-                width: 40,
-                height: 36,
-                child: Icon(PhosphorIconsRegular.copy, size: 16, color: gc.textTertiary),
-              ),
-            ),
-          ),
-          Semantics(
-            button: true,
-            label: t.deleteWorkout,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _confirmDeleteWorkout(context, s),
-              child: SizedBox(
-                width: 40,
-                height: 36,
-                child: Icon(PhosphorIconsRegular.trash, size: 16, color: gc.textTertiary),
-              ),
-            ),
-          ),
-          if (!fit.isSessionActive)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _confirmResume(context, s),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                decoration: BoxDecoration(
-                  color: gc.emberSoft,
-                  borderRadius: BorderRadius.circular(100),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(PhosphorIconsFill.play, size: 11, color: gc.ember),
-                  const SizedBox(width: 6),
-                  Text(t.continueWorkout,
-                      style: AppTheme.d(11, weight: FontWeight.w700, color: gc.ember, letterSpacing: 1)),
-                ]),
-              ),
-            ),
-        ],
-      ),
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text(parts.join(' · '),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: AppTheme.s(12.5, weight: FontWeight.w600, color: gc.textSecondary)),
     );
   }
 
@@ -2489,8 +2724,14 @@ class _DaySheet extends StatelessWidget {
     final kcal = fit.cardioKcal(s, e);
     final records = fit.recordSets;
     final broke = [for (final st in e.workingSets) if (records.contains(st)) st];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+    return Semantics(
+      button: true,
+      label: '${t.editEntry} ${t.catalogName(e.id, e.name)}',
+      child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => showEditLoggedSheet(context, s, e),
+      child: Padding(
+      padding: const EdgeInsets.only(bottom: 12),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -2546,66 +2787,47 @@ class _DaySheet extends StatelessWidget {
               ],
             ),
           ),
-          Semantics(
-            button: true,
-            label: '${t.editEntry} ${t.catalogName(e.id, e.name)}',
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => showEditLoggedSheet(context, s, e),
-              child: SizedBox(
-                width: 40,
-                height: 44,
-                child: Icon(PhosphorIconsRegular.pencilSimple, size: 16, color: gc.textTertiary),
-              ),
-            ),
-          ),
-          if (s.exercises.length > 1)
-          Semantics(
-            button: true,
-            label: '${t.deleteCaps} ${t.catalogName(e.id, e.name)}',
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => _confirmDelete(context, s, e),
-              child: SizedBox(
-                width: 40,
-                height: 44,
-                child: Icon(PhosphorIconsRegular.trash, size: 16, color: gc.textTertiary),
-              ),
-            ),
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 8, top: 2),
+            child: Icon(PhosphorIconsRegular.caretRight, size: 14, color: gc.textTertiary),
           ),
         ],
+      ),
+      ),
       ),
     );
   }
 
-  Future<void> _confirmDelete(BuildContext context, LoggedSession s, LoggedExercise e) async {
-    final ok = await askConfirm(
-      context,
-      title: t.deleteEntry,
-      body: t.deleteEntryBody(t.catalogName(e.id, e.name)),
-      confirmLabel: t.delete,
-    );
-    if (ok) fit.deleteLoggedExercise(s, e);
-  }
-
-  Widget _stat(GymColors gc, String label, String value) {
+  Widget _stat(GymColors gc, String label, String value, {VoidCallback? onTap, String? hint}) {
     Widget fit1(Widget child) =>
         FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: child);
-    return SoftCard(
+    final card = SoftCard(
       radius: 16,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          fit1(Text(label,
-              maxLines: 1,
-              softWrap: false,
-              style: AppTheme.s(9, weight: FontWeight.w600, color: gc.textSecondary, letterSpacing: 1))),
+          fit1(Row(mainAxisSize: MainAxisSize.min, children: [
+            Text(label,
+                maxLines: 1,
+                softWrap: false,
+                style: AppTheme.s(9, weight: FontWeight.w600, color: gc.textSecondary, letterSpacing: 1)),
+            if (onTap != null) ...[
+              const SizedBox(width: 4),
+              Icon(PhosphorIconsRegular.pencilSimple, size: 10, color: gc.textSecondary),
+            ],
+          ])),
           const SizedBox(height: 4),
           fit1(Text(value,
               maxLines: 1, softWrap: false, style: AppTheme.d(17, weight: FontWeight.w700, color: gc.text))),
         ],
       ),
+    );
+    if (onTap == null) return card;
+    return Semantics(
+      button: true,
+      label: hint,
+      child: Pressable(scale: 0.96, onTap: onTap, child: card),
     );
   }
 }
@@ -2630,21 +2852,12 @@ class _LogBodyweightSheetState extends State<_LogBodyweightSheet> {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    return Container(
-      padding: EdgeInsets.fromLTRB(20, 12, 20, 20 + MediaQuery.of(context).viewInsets.bottom + MediaQuery.paddingOf(context).bottom),
-      decoration: sheetDecoration(gc),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+    return AppSheet(
         children: [
-          const SheetHandle(),
-          const SizedBox(height: 18),
-          Text(t.logBodyweight,
-              style: AppTheme.d(14, weight: FontWeight.w600, color: gc.text, letterSpacing: 2)),
-          const SizedBox(height: 4),
-          Text(t.trackWeight, style: AppTheme.s(13, color: gc.textSecondary)),
+          SheetTitle(sentenceCase(t.logBodyweight), subtitle: t.trackWeight),
           const SizedBox(height: 18),
           Ltr(child: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
@@ -2701,10 +2914,8 @@ class _LogBodyweightSheetState extends State<_LogBodyweightSheet> {
             },
           ),
         ],
-      ),
     );
   }
-
 }
 
 void showEditLoggedSheet(BuildContext context, LoggedSession s, LoggedExercise e) {
@@ -2726,7 +2937,7 @@ void showEditLoggedSheet(BuildContext context, LoggedSession s, LoggedExercise e
           padding: EdgeInsets.only(bottom: MediaQuery.of(sheetCtx).viewInsets.bottom),
           decoration: sheetDecoration(gc),
           child: SafeArea(
-            child: SingleChildScrollView(
+            child: SheetScroll(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -2734,29 +2945,17 @@ void showEditLoggedSheet(BuildContext context, LoggedSession s, LoggedExercise e
                 children: [
                   const SheetHandle(),
                   const SizedBox(height: 18),
-                  Text(t.catalogName(e.id, e.name), style: AppTheme.d(20, weight: FontWeight.w700, color: gc.text)),
-                  const SizedBox(height: 4),
-                  Text(t.editEntryHint, style: AppTheme.s(12, color: gc.textSecondary)),
+                  SheetTitle(t.catalogName(e.id, e.name), subtitle: t.editEntryHint),
                   const SizedBox(height: 16),
                   for (int i = 0; i < e.sets.length; i++) ...[
-                    _editSetRow(gc, s, e, i, repsOnly),
+                    _editSetRow(sheetCtx, gc, s, e, i, repsOnly),
                     const SizedBox(height: 8),
                   ],
                   const SizedBox(height: 4),
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  GhostButton(
+                    label: addLabel(t.addSet),
+                    icon: PhosphorIconsBold.plus,
                     onTap: () => fit.addLoggedSet(e),
-                    child: Container(
-                      height: 44,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        border: Border.all(color: gc.border),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(t.addSet,
-                          style: AppTheme.s(13,
-                              weight: FontWeight.w600, color: gc.textSecondary, letterSpacing: 1)),
-                    ),
                   ),
                   if (fit.loggedDistance(e) && fit.walksOrRuns(e)) ...[
                     const SizedBox(height: 12),
@@ -2764,6 +2963,29 @@ void showEditLoggedSheet(BuildContext context, LoggedSession s, LoggedExercise e
                   ],
                   const SizedBox(height: 16),
                   PrimaryButton(label: t.done, onTap: () => Navigator.pop(sheetCtx), height: 52),
+                  if (s.exercises.length > 1) ...[
+                    const SizedBox(height: 6),
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () async {
+                        final ok = await askConfirm(
+                          sheetCtx,
+                          title: t.deleteEntry,
+                          body: t.deleteEntryBody(t.catalogName(e.id, e.name)),
+                          confirmLabel: t.delete,
+                          danger: true,
+                        );
+                        if (ok) fit.deleteLoggedExercise(s, e);
+                      },
+                      child: SizedBox(
+                        height: 44,
+                        child: Center(
+                          child: Text(t.dropExerciseAction,
+                              style: AppTheme.f(14, weight: FontWeight.w700, color: gc.danger)),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -2857,7 +3079,7 @@ Widget _cardioKcalCard(BuildContext context, GymColors gc, LoggedSession s, Logg
   );
 }
 
-Widget _editSetRow(GymColors gc, LoggedSession s, LoggedExercise e, int i, bool repsOnly) {
+Widget _editSetRow(BuildContext context, GymColors gc, LoggedSession s, LoggedExercise e, int i, bool repsOnly) {
   final set = e.sets[i];
   final distance = fit.loggedDistance(e);
   final timed = !distance && fit.loggedTimed(e);
@@ -2896,9 +3118,22 @@ Widget _editSetRow(GymColors gc, LoggedSession s, LoggedExercise e, int i, bool 
     decoration: BoxDecoration(color: gc.bgRaised2, borderRadius: BorderRadius.circular(14)),
     child: Row(
       children: [
-        SizedBox(
-          width: 22,
-          child: Text('${i + 1}', style: AppTheme.d(15, weight: FontWeight.w700, color: gc.text)),
+        Builder(
+          builder: (ctx) => GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () async {
+              final k = await askSetKind(ctx, set.kind);
+              if (k != null) fit.setLoggedKind(e, i, k);
+            },
+            child: Padding(
+              padding: const EdgeInsets.only(top: 15),
+              child: SizedBox(
+                width: 22,
+                child: Text(set.kind == SetKind.normal ? '${i + 1}' : setKindTag(set.kind),
+                    style: AppTheme.d(15, weight: FontWeight.w700, color: setKindColor(gc, set.kind))),
+              ),
+            ),
+          ),
         ),
         if (distance) ...[
           cell(t.distanceCol(fit.distanceUnitFor(e.id)).replaceAll(RegExp(r'\s*\(.*\)'), ''), fit.distanceValueFor(e.id, set.km ?? 0),
@@ -2934,13 +3169,13 @@ Widget _editSetRow(GymColors gc, LoggedSession s, LoggedExercise e, int i, bool 
               if (v != null) fit.setLoggedReps(e, i, v.round());
             }),
           if (!repsOnly && (!timed || set.weight > 0))
-            cell(t.weightCol(fit.units.toUpperCase()), fmt((fit.toDisplayWeight(set.weight) * 100).round() / 100),
+            cell(t.weightCol(fit.unitsFor(e.id).toUpperCase()), fmt((fit.toShownFor(e.id, set.weight) * 100).round() / 100),
                 () => fit.bumpLoggedWeight(e, i, -1),
                 () => fit.bumpLoggedWeight(e, i, 1),
                 minWidth: 34, edit: (ctx) async {
-              final shown = (fit.toDisplayWeight(set.weight) * 100).round() / 100;
+              final shown = (fit.toShownFor(e.id, set.weight) * 100).round() / 100;
               final v = await askNumber(ctx,
-                  title: t.weightCol(fit.units.toUpperCase()), initial: fmt(shown), decimal: true);
+                  title: t.weightCol(fit.unitsFor(e.id).toUpperCase()), initial: fmt(shown), decimal: true);
               if (v != null) fit.setLoggedWeightShown(e, i, v);
             }),
         ],
@@ -2949,7 +3184,20 @@ Widget _editSetRow(GymColors gc, LoggedSession s, LoggedExercise e, int i, bool 
           label: t.removeSet,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => fit.removeLoggedSet(s, e, i),
+            onTap: () async {
+              if (e.sets.length == 1) {
+                final all = s.exercises.length == 1;
+                final ok = await askConfirm(
+                  context,
+                  title: all ? t.deleteWorkout : t.deleteEntry,
+                  body: all ? t.deleteWorkoutBody : t.deleteEntryBody(t.catalogName(e.id, e.name)),
+                  confirmLabel: t.delete,
+                  danger: true,
+                );
+                if (!ok) return;
+              }
+              fit.removeLoggedSet(s, e, i);
+            },
             child: SizedBox(
               width: 36,
               height: 40,
@@ -3286,4 +3534,18 @@ class _BalanceCardState extends State<_BalanceCard> {
       ]),
     );
   }
+}
+
+void openBodyweightTrend(BuildContext context) {
+  final list = [...fit.bodyweight]..sort((a, b) => a.date.compareTo(b.date));
+  openTrendScreen(context, title: titleCase(t.bodyweight), series: [
+    TrendSeries(
+      name: titleCase(t.bodyweight),
+      unit: fit.units,
+      points: [for (final e in list) (date: e.date, value: fit.toDisplayWeight(e.kg))],
+      format: (v) => fmt((v * 10).round() / 10),
+      judged: false,
+      color: context.gc.info,
+    ),
+  ]);
 }

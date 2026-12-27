@@ -1,15 +1,19 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymmane/l10n/l10n.dart';
 import 'package:gymmane/models/nutrition.dart';
 import 'package:gymmane/models/workout.dart';
+import 'package:gymmane/screens/nutrition_screen.dart';
 import 'package:gymmane/services/food_library.dart';
 import 'package:gymmane/services/local_store.dart';
 import 'package:gymmane/services/supplement_reminder.dart';
 import 'package:gymmane/services/sticker_cutout.dart';
 import 'package:gymmane/state/fit_state.dart';
+import 'package:gymmane/theme/app_theme.dart';
+import 'package:gymmane/widgets/ui_kit.dart' show PrimaryButton;
 import 'package:shared_preferences/shared_preferences.dart';
 
 FoodItem lib(String es) => FoodLibrary.foods.firstWhere((f) => f.names['es'] == es).item('es');
@@ -30,6 +34,66 @@ void main() {
   });
 
   const whey = Macros(kcal: 120, protein: 24, carbs: 3, fat: 1.5);
+
+  group('editor de alimentos en libras', () {
+    Future<void> open(WidgetTester tester, FoodItem food) async {
+      tester.view.physicalSize = const Size(1080, 6000);
+      tester.view.devicePixelRatio = 2.75;
+      addTearDown(tester.view.reset);
+      fit.setUnits('lb');
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.dark,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(onPressed: () => showFoodEditor(context, food: food), child: const Text('abrir')),
+          ),
+        ),
+      ));
+      await tester.tap(find.text('abrir'));
+      await tester.pumpAndSettle();
+    }
+
+    Finder typed(String v) => find.widgetWithText(TextField, v);
+
+    testWidgets('el peso de la ración va en gramos y pasar a 100 g divide bien', (tester) async {
+      final food = fit.saveFood(
+          name: 'California Blend',
+          serving: '1 cup',
+          grams: 78,
+          macros: const Macros(kcal: 24.3, protein: 1.2, carbs: 4.4, sodium: 42));
+      await open(tester, food);
+      expect(typed('78'), findsOneWidget);
+      expect(find.text('oz'), findsNothing);
+
+      await tester.tap(find.text('100 g'));
+      await tester.pumpAndSettle();
+      expect(typed('5.6'), findsOneWidget);
+      expect(typed('53.8'), findsOneWidget);
+
+      await tester.tap(find.text(t.perServingShort));
+      await tester.pumpAndSettle();
+      expect(typed('4.4'), findsOneWidget);
+      expect(typed('42'), findsOneWidget);
+    });
+
+    testWidgets('guardar sin tocar nada deja el peso como estaba', (tester) async {
+      final solid = fit.saveFood(name: 'Beans', grams: 78, macros: whey);
+      await open(tester, solid);
+      await tester.tap(find.byType(PrimaryButton).last);
+      await tester.pumpAndSettle();
+      expect(fit.foods.firstWhere((f) => f.id == solid.id).grams, 78);
+    });
+
+    testWidgets('una bebida va en ml', (tester) async {
+      final milk = fit.saveFood(name: 'Milk', grams: 240, liquid: true, macros: whey);
+      await open(tester, milk);
+      expect(typed('240'), findsOneWidget);
+      expect(find.text('fl oz'), findsNothing);
+      await tester.tap(find.byType(PrimaryButton).last);
+      await tester.pumpAndSettle();
+      expect(fit.foods.firstWhere((f) => f.id == milk.id).grams, 240);
+    });
+  });
 
   group('comidas', () {
     test('apuntar un alimento suma sus macros por ración', () {
@@ -133,6 +197,54 @@ void main() {
       fit.takeSupplementsOn(day, [a.id]);
       expect(fit.takenOn(day), {a.id, b.id});
       expect(fit.takenOn(DateTime.now()), isEmpty);
+    });
+
+    test('#477 cambiar los días no reescribe los días pasados', () {
+      const tueThuSat = (1 << 2) | (1 << 4) | (1 << 6);
+      final s = fit.addSupplement('EAA')!;
+      fit.updateSupplement(s.id, days: tueThuSat);
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      final yesterday = DateTime(today.year, today.month, today.day - 1);
+      var due = 0;
+      for (var i = 14; i >= 1; i--) {
+        final d = DateTime(today.year, today.month, today.day - i);
+        if (tueThuSat & (1 << d.weekday) == 0) continue;
+        fit.takeSupplementsOn(d, [s.id]);
+        due++;
+      }
+      final edited = fit.supplements.firstWhere((x) => x.id == s.id);
+      fit.supplements[fit.supplements.indexOf(edited)] = edited.copyWith(past: const []);
+      fit.updateSupplement(s.id, days: tueThuSat | (1 << 1));
+      final after = fit.supplements.firstWhere((x) => x.id == s.id);
+      expect(after.past.single.until, yesterday);
+      expect(fit.suppAdherence(id: s.id, days: 15, today: yesterday), (due: due, taken: due));
+      final back = Supplement.fromJson(after.toJson());
+      expect(back.past.single, (until: yesterday, days: tueThuSat, every: 1));
+    });
+
+    test('#439 racha, mes y constancia de los suplementos', () {
+      final a = fit.addSupplement('Creatina')!;
+      final b = fit.addSupplement('Omega 3')!;
+      final today = DateTime(2026, 11, 21);
+      DateTime ago(int n) => DateTime(2026, 11, 21 - n);
+      for (var i = 9; i >= 0; i--) {
+        fit.takeSupplementsOn(ago(i), [a.id, if (i != 4) b.id]);
+      }
+      expect(fit.suppStart(a), ago(9));
+      expect(fit.suppStreak(id: a.id, today: today), (current: 10, best: 10));
+      expect(fit.suppStreak(today: today), (current: 4, best: 5));
+      expect(fit.suppAdherence(id: b.id, days: 10, today: today), (due: 10, taken: 9));
+      expect(fit.suppAdherence(days: 10, today: today), (due: 20, taken: 19));
+      expect(fit.suppDayCount(ago(4)), (due: 2, taken: 1));
+      expect(fit.suppTakenTotal(a.id), 10);
+      final tomorrow = DateTime(2026, 11, 22);
+      expect(fit.suppStreak(id: a.id, today: tomorrow).current, 10);
+      expect(fit.suppStreak(id: a.id, today: DateTime(2026, 11, 23)).current, 0);
+      final days = fit.suppMonthDays(DateTime(2026, 11), id: a.id);
+      expect(days.length, 30);
+      expect(days[20], (due: 1, taken: 1));
+      expect(days[10], (due: 0, taken: 0));
     });
   });
 
@@ -765,6 +877,84 @@ void main() {
     });
   });
 
+  group('ordenar suplementos e historial', () {
+    test('se arrastran a otro sitio y se ordenan por hora, con los archivados aparte', () {
+      final night = fit.addSupplement('Magnesio', at: 23 * 60)!;
+      final morning = fit.addSupplement('B-50', at: 8 * 60)!;
+      final loose = fit.addSupplement('Creatina')!;
+      final old = fit.addSupplement('Zinc')!;
+      fit.setSuppArchived(old.id, true);
+      List<String> names() => [for (final s in fit.activeSupplements) s.name];
+      expect(fit.canSortSuppsByTime, isTrue);
+      fit.sortSupplementsByTime();
+      expect(names(), ['B-50', 'Magnesio', 'Creatina']);
+      expect(fit.canSortSuppsByTime, isFalse);
+      fit.moveSupplement(2, 0);
+      expect(names(), ['Creatina', 'B-50', 'Magnesio']);
+      fit.moveSupplement(0, 3);
+      expect(names(), ['B-50', 'Magnesio', 'Creatina']);
+      expect(fit.archivedSuppList.single.id, old.id);
+      final saved = fit.nutritionJson();
+      fit.loadNutrition(saved);
+      expect(names(), ['B-50', 'Magnesio', 'Creatina']);
+      expect([night.id, morning.id, loose.id].every((id) => fit.supplements.any((s) => s.id == id)), isTrue);
+    });
+
+    test('con fecha de inicio pasada marca solo los días que tocaban y se puede deshacer', () {
+      final today = DateTime(DateTime.now().year, DateTime.now().month, DateTime.now().day);
+      final from = shiftDays(today, -10);
+      final s = fit.addSupplement('Creatina', every: 2, from: from)!;
+      fit.takeSupplementsOn(shiftDays(today, -2), [s.id]);
+      expect(fit.suppMissedSince(s.id), 4);
+      final added = fit.markSuppTakenSince(s.id);
+      expect(added, hasLength(4));
+      expect(fit.suppMissedSince(s.id), 0);
+      expect(fit.takenOn(today).contains(s.id), isFalse);
+      expect(fit.takenOn(shiftDays(today, -1)).contains(s.id), isFalse);
+      expect(fit.takenOn(from).contains(s.id), isTrue);
+      fit.unmarkSuppTaken(s.id, added);
+      expect(fit.suppMissedSince(s.id), 4);
+      expect(fit.takenOn(shiftDays(today, -2)).contains(s.id), isTrue);
+      final loose = fit.addSupplement('Omega 3')!;
+      expect(fit.markSuppTakenSince(loose.id), isEmpty);
+    });
+  });
+
+  group('comidas en Health Connect', () {
+    test('cada comida lleva sus calorías y nutrientes con su id fijo', () {
+      final food = fit.saveFood(name: 'Whey', serving: '30 g', macros: whey);
+      final e = fit.logFood(food, servings: 2, meal: Meal.breakfast);
+      final r = NutritionState.hcFoodRecord(e);
+      expect(r['id'], 'gymmane-food-${e.id}');
+      expect(r['meal'], 'breakfast');
+      expect(r['name'], 'Whey');
+      expect(r['kcal'], 240);
+      expect(r['protein'], 48);
+      expect(r['at'], e.at.millisecondsSinceEpoch);
+    });
+
+    test('solo manda lo nuevo o cambiado de 30 días y borra lo que quitas', () {
+      final food = fit.saveFood(name: 'Whey', serving: '30 g', macros: whey);
+      final a = fit.logFood(food, meal: Meal.breakfast);
+      final b = fit.logFood(food, meal: Meal.lunch);
+      expect(fit.hcFoodChanges(DateTime.now()).put, isEmpty);
+      fit.loadNutrition({...fit.nutritionJson(), 'hcFood': true});
+      expect(fit.hcFood, isTrue);
+      expect(fit.nutritionJson()['hcFood'], isTrue);
+      expect(fit.hcFoodChanges(DateTime.now()).put, isEmpty);
+      fit.updateEntry(a.id, servings: 3);
+      fit.removeEntry(b.id);
+      final c = fit.logFood(food, meal: Meal.dinner);
+      final changes = fit.hcFoodChanges(DateTime.now());
+      expect(changes.put.map((e) => e.id), unorderedEquals([a.id, c.id]));
+      expect(changes.gone, [b.id]);
+      expect(fit.hcFoodChanges(DateTime.now().add(const Duration(days: 40))).put, isEmpty);
+      fit.loadNutrition(null);
+      expect(fit.hcFood, isFalse);
+      expect(fit.hcFoodChanges(DateTime.now()).gone, isEmpty);
+    });
+  });
+
   group('suplementos con hora', () {
     test('cada suplemento guarda su foto, su dosis y su hora', () {
       final s = fit.addSupplement('Creatina', dose: '5 g', at: 9 * 60)!;
@@ -1104,6 +1294,35 @@ void main() {
       fit.startFast(at: DateTime.now().subtract(const Duration(hours: 5)));
       fit.cancelFast();
       expect(fit.fasts, isEmpty);
+    });
+
+    test('Ramadán cuenta ayunos y días por recuperar, y se guarda', () {
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      fit.setRamadan(true);
+      fit.ramadanFrom = today.subtract(const Duration(days: 4));
+      fit.setRamadanTimes(suhoor: 0, iftar: 1);
+      fit.toggleRamadanSkip(today.subtract(const Duration(days: 2)));
+      expect(fit.ramadanDay, 5);
+      expect(fit.ramadanCount, (fasted: now.isBefore(fit.ramadanAt(today, 1)) ? 3 : 4, owed: 1));
+      fit.persistNow();
+      fit.loadFromStore();
+      expect(fit.ramadan, isTrue);
+      expect((fit.suhoorMinute, fit.iftarMinute), (0, 1));
+      expect(fit.ramadanSkippedOn(today.subtract(const Duration(days: 2))), isTrue);
+      fit.restartRamadan();
+      expect(fit.ramadanCount.owed, 0);
+    });
+
+    test('con Ramadán el desayuno y la cena se llaman Suhoor e Iftar, salvo nombre propio', () {
+      setAppLanguage('es');
+      fit.nutritionBeta = true;
+      fit.setTracker(Tracker.fasting, true);
+      fit.setRamadan(true);
+      expect(fit.mealLabel(Meal.breakfast), 'Suhoor');
+      expect(fit.mealLabel(Meal.dinner), 'Iftar');
+      fit.setRamadan(false);
+      expect(fit.mealLabel(Meal.dinner), isNot('Iftar'));
     });
   });
 

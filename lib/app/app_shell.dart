@@ -30,6 +30,7 @@ import '../screens/places_screen.dart';
 import '../screens/plan_import_sheet.dart';
 import '../screens/progress_screen.dart';
 import '../screens/recovery_screen.dart';
+import '../screens/routes_screen.dart';
 import '../screens/routine_edit_screen.dart';
 import '../screens/routines_screen.dart';
 import '../screens/session_screen.dart';
@@ -43,6 +44,7 @@ import '../screens/tool_detail_screen.dart';
 import '../screens/tools_screen.dart';
 import '../screens/train_screen.dart';
 import '../screens/workout_view_screen.dart';
+import '../widgets/timer_panel.dart' show clockLabel;
 import '../services/auto_backup.dart';
 import '../services/device_kind.dart';
 import '../services/health_steps.dart';
@@ -58,6 +60,8 @@ import '../theme/app_theme.dart';
 import '../widgets/nfc_sheet.dart';
 import '../widgets/app_background.dart';
 import '../widgets/award_celebration.dart';
+import '../widgets/snow.dart';
+import '../widgets/medal.dart' show prepareMedalSpin;
 import '../widgets/dialogs.dart';
 import '../widgets/rest_glow.dart';
 import '../widgets/steps_card.dart';
@@ -142,6 +146,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
     fit.refreshSteps();
     fit.refreshHealth();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _resumeRecovery();
       final text = await IncomingShare.take();
       if (text != null) _receive(text);
       await NutritionWidgets.takePending();
@@ -187,6 +192,13 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
     showNotchToast(context, fromPhone ? t.webSyncedPhone : t.webSynced, icon: PhosphorIconsFill.arrowsClockwise, accent: context.gc.sage);
   }
 
+  void _resumeRecovery() {
+    final live = fit.recoveryLive;
+    if (live == null || !mounted || !fit.onboarded || fit.isSessionActive) return;
+    fit.goRecovery();
+    showRecoverySheet(context, live.kind);
+  }
+
   void _openSupplements(List<String> ids) {
     if (!mounted || !fit.onboarded || fit.isSessionActive) return;
     fit.openSupplements(ids);
@@ -212,7 +224,11 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
       if (food != null) {
         fit.setNutritionBeta(true);
         if (fit.route != 'nutrition') fit.goNutrition();
-        showFoodEditor(context, pick: food);
+        if (isQuickFood(text)) {
+          showQuickAddSheet(context, fit.openMeal, pick: food);
+        } else {
+          showFoodEditor(context, pick: food);
+        }
         return;
       }
       if (fit.isMealPlanText(text)) {
@@ -379,15 +395,27 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
     super.dispose();
   }
 
+  bool _snowing(BuildContext context) => fit.festive && fit.showNav && MediaQuery.viewInsetsOf(context).bottom < 60;
+
+  bool _still(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  Rect _snowBar(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final bottom = size.height - 18 - MediaQuery.viewPaddingOf(context).bottom;
+    return Rect.fromLTRB(24, bottom - _NavBarState.height, size.width - 24, bottom);
+  }
+
   void _queueCelebration() {
     if (fit.nextCelebration == null) {
       _celebratedOne = false;
       return;
     }
     if (_celebrating != null || _awardWait != null || fit.route == 'session') return;
-    _awardWait = Timer(_celebratedOne ? _nextAwardWait : _firstAwardWait, () {
-      _awardWait = null;
+    final ready = prepareMedalSpin(fit.nextCelebration!);
+    _awardWait = Timer(_celebratedOne ? _nextAwardWait : _firstAwardWait, () async {
+      await ready.timeout(const Duration(milliseconds: 400), onTimeout: () {});
       final next = fit.nextCelebration;
+      _awardWait = null;
       if (!mounted || next == null || fit.route == 'session') return;
       setState(() => _celebrating = next);
     });
@@ -411,7 +439,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
     }
     if (state == AppLifecycleState.paused) AutoBackup.instance.onLeave();
     if (state == AppLifecycleState.resumed) {
+      AutoBackup.instance.onBack();
       fit.rollNutritionDay();
+      fit.syncTrainReminder();
       NutritionWidgets.takePending();
       SupplementReminder.instance.takePending();
       fit.refreshAlarmPermission();
@@ -449,12 +479,16 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
               fit.saveAndExit();
               return;
             }
+            if (fit.route == 'note-edit') {
+              await leaveNoteEditor(context);
+              return;
+            }
             if (!fit.handleBack()) await SystemNavigator.pop();
           },
           child: AnnotatedRegion<SystemUiOverlayStyle>(
             value: fit.dark ? _overlayDark : _overlayLight,
             child: ColoredBox(
-              color: fit.dark ? const Color(0xFF16161A) : const Color(0xFF3A3A3E),
+              color: fit.dark ? const Color(0xFF16161A) : const Color(0xFF3B342D),
               child: ValueListenableBuilder<double>(
               valueListenable: sheetRecede,
               child: RepaintBoundary(
@@ -521,6 +555,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
                     child: EdgeBlur(
                         top: false, height: 128 + MediaQuery.viewPaddingOf(context).bottom + (parked ? _pillSpace : 0)),
                   ),
+                if (!wide) Positioned.fill(child: IgnorePointer(child: SnowLayer(active: _snowing(context), still: _still(context), bar: _snowBar(context), front: false))),
                 if (fit.showNav && !wide && MediaQuery.viewInsetsOf(context).bottom < 60) ...[
                   Positioned(
                     left: 24,
@@ -530,6 +565,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
                       child: Directionality(textDirection: TextDirection.ltr, child: _NavBar()),
                     ),
                   ),
+                  Positioned.fill(child: SnowSweeper(child: IgnorePointer(child: SnowLayer(active: _snowing(context), still: _still(context), bar: _snowBar(context), front: true)))),
                   Positioned(
                     left: 24,
                     right: 24,
@@ -604,7 +640,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
                       painter: _Corners(
                         scale: 1 - 0.08 * p,
                         radius: 32 * p,
-                        color: fit.dark ? const Color(0xFF16161A) : const Color(0xFF3A3A3E),
+                        color: fit.dark ? const Color(0xFF16161A) : const Color(0xFF3B342D),
                       ),
                     ),
                   ),
@@ -631,7 +667,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
         final body = await response.transform(utf8.decoder).join();
         final json = jsonDecode(body) as Map<String, dynamic>;
         final tagName = (json['tag_name'] as String? ?? '').replaceAll('v', '').trim();
-        if (_isVersionNewer(tagName, '1.3.9')) {
+        if (_isVersionNewer(tagName, '1.4.0')) {
           if (mounted) {
             setState(() {
               _availableUpdateTag = tagName;
@@ -768,6 +804,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
         body: t.discardBody,
         cancelLabel: t.keepTraining,
         confirmLabel: t.discard,
+        danger: true,
       );
 
   Widget _animatedScreen() {
@@ -824,7 +861,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
   }
 
   String? _compactTitle() => switch (fit.route) {
-        'home' => t.longDate(DateTime.now()),
+        'home' => t.longDate(todayDate()),
         'progress' => t.progress,
         'exercises' => t.exercises,
         'preferences' => t.settings,
@@ -836,6 +873,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
         'health' => t.healthTitle,
         'nutrition' => t.nutrition,
         'recovery' => t.recoveryTitle,
+        'routes' => t.routesBeta,
         _ when fit.route.startsWith('preferences/') => SettingsScreen.sectionTitleOf(fit.route.substring(12)),
         _ => null,
       };
@@ -892,6 +930,8 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
         return NutritionScreen();
       case 'recovery':
         return RecoveryScreen();
+      case 'routes':
+        return const RoutesScreen();
       case 'health':
         return const HealthScreen();
       case 'note-edit':
@@ -937,7 +977,25 @@ class _CollapsedBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.viewPaddingOf(context).top;
-    final blur = EdgeBlur(height: top + 64, sigma: 14);
+    final height = top + 88;
+    final bg = context.gc.bg;
+    final blur = Stack(children: [
+      EdgeBlur(height: height, sigma: 14),
+      SizedBox(
+        height: height,
+        width: double.infinity,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [bg.withValues(alpha: 0.9), bg.withValues(alpha: 0.82), bg.withValues(alpha: 0)],
+              stops: [0, (top + 50) / height, 1],
+            ),
+          ),
+        ),
+      ),
+    ]);
     return AnimatedBuilder(
       animation: progress,
       builder: (context, _) {
@@ -1016,9 +1074,18 @@ class _ParkedPill extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(t.paused,
-                        style: AppTheme.f(10.5,
-                            weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.2)),
+                    ValueListenableBuilder<int>(
+                      valueListenable: fit.clock,
+                      builder: (_, _, _) {
+                        final resting = !fit.sessionPaused && fit.session?.restRemaining != null;
+                        return Text(
+                            fit.sessionPaused ? t.paused : resting ? t.liveResting.toUpperCase() : t.inProgress,
+                            style: AppTheme.f(10.5,
+                                weight: FontWeight.w700,
+                                color: resting ? gc.accent : gc.textTertiary,
+                                letterSpacing: 1.2));
+                      },
+                    ),
                     const SizedBox(height: 2),
                     Text(ex == null ? '' : t.catalogName(ex.id, ex.name),
                         maxLines: 1,
@@ -1030,8 +1097,11 @@ class _ParkedPill extends StatelessWidget {
               const SizedBox(width: 12),
               ValueListenableBuilder<int>(
                 valueListenable: fit.clock,
-                builder: (_, _, _) =>
-                    Text(fit.elapsedLabel, style: AppTheme.f(14, weight: FontWeight.w700, color: gc.textSecondary)),
+                builder: (_, _, _) {
+                  final left = fit.sessionPaused ? null : fit.session?.restRemaining;
+                  return Text(left == null ? fit.elapsedLabel : clockLabel(left),
+                      style: AppTheme.f(14, weight: FontWeight.w700, color: left == null ? gc.textSecondary : gc.text));
+                },
               ),
               const SizedBox(width: 12),
               Container(
@@ -1071,13 +1141,13 @@ class _NavBar extends StatefulWidget {
 
 class _NavBarState extends State<_NavBar> {
   static const height = 68.0;
-  static const _iw = 58.0;
   static const _fabW = 48.0;
   static const _routes = ['home', 'progress', 'exercises', 'settings'];
 
   double? _dragX;
   int? _hover;
   int? _pressed;
+  double _iw = 58;
   double _slotW = 0;
   double _gap = 0;
 
@@ -1135,6 +1205,7 @@ class _NavBarState extends State<_NavBar> {
     return LayoutBuilder(
         builder: (context, c) {
           _slotW = c.maxWidth - 28;
+          _iw = ((_slotW - _fabW) / 4).clamp(24.0, 58.0);
           _gap = ((_slotW - 4 * _iw - _fabW) / 4).clamp(0.0, 40.0);
           final drag = _dragX;
 
@@ -1146,7 +1217,10 @@ class _NavBarState extends State<_NavBar> {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(h / 2),
                     boxShadow: [
-                      BoxShadow(color: const Color(0x66000000), blurRadius: 28, offset: const Offset(0, 10)),
+                      BoxShadow(
+                          color: fit.dark ? const Color(0x66000000) : const Color(0x2E5A4632),
+                          blurRadius: 28,
+                          offset: const Offset(0, 10)),
                     ],
                   ),
                   child: GlassSurface(
@@ -1487,6 +1561,7 @@ class _Sidebar extends StatelessWidget {
         'tools' => titleCase(t.tools),
         'nutrition' => sentenceCase(t.nutrition),
         'recovery' => sentenceCase(t.recoveryTitle),
+        'routes' => sentenceCase(t.routesBeta),
         _ => titleCase(t.settings),
       };
 
@@ -1515,6 +1590,9 @@ class _Sidebar extends StatelessWidget {
       case 'recovery':
         fit.goHome();
         fit.goRecovery();
+      case 'routes':
+        fit.goHome();
+        fit.goRoutes();
       default:
         fit.goSettings();
         fit.goPreferences();
@@ -1583,6 +1661,7 @@ class _Sidebar extends StatelessWidget {
           ('tools', PhosphorIconsRegular.calculator, PhosphorIconsFill.calculator),
           if (fit.nutritionBeta) ('nutrition', PhosphorIconsRegular.forkKnife, PhosphorIconsFill.forkKnife),
           if (fit.recoveryOn) ('recovery', PhosphorIconsRegular.thermometerSimple, PhosphorIconsFill.thermometerSimple),
+          if (fit.routesOn) ('routes', PhosphorIconsRegular.mapTrifold, PhosphorIconsFill.mapTrifold),
         ]) ...[
           _SideItem(
             label: _label(id),
@@ -1751,7 +1830,7 @@ class _DesktopPage extends StatelessWidget {
 
   static const _sheets = {'history', 'awards'};
 
-  static const _flow = {'home', 'progress', 'settings', 'tools', 'nutrition', 'preferences', 'notes', 'routines', 'exercises', 'history', 'workout', 'awards', 'exercise-detail', 'recovery'};
+  static const _flow = {'home', 'progress', 'settings', 'tools', 'nutrition', 'preferences', 'notes', 'routines', 'exercises', 'history', 'workout', 'awards', 'exercise-detail', 'recovery', 'routes'};
 
   @override
   Widget build(BuildContext context) {

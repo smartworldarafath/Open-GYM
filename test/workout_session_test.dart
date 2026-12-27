@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymmane/l10n/l10n.dart';
+import 'package:gymmane/models/live_session.dart';
 import 'package:gymmane/models/note.dart';
 import 'package:gymmane/models/workout.dart';
 import 'package:gymmane/services/local_store.dart';
@@ -463,17 +464,30 @@ void main() {
       return fit.routines.firstWhere((r) => r.id == id);
     }
 
-    test('salir pausa y deja volver donde estabas', () {
+    test('salir no pausa y deja volver donde estabas #598', () {
       fit.startRoutine(routineOf(['Barbell Bench Press']));
       fit.endCountdown();
+      fit.startRest(seconds: 90);
       fit.stepOutOfSession();
       expect(fit.route, 'home');
-      expect(fit.sessionPaused, isTrue);
+      expect(fit.sessionPaused, isFalse);
       expect(fit.sessionParked, isTrue);
+      expect(fit.session!.restEndsAt, isNotNull);
+      expect(fit.session!.restFrozen, isNull);
 
       fit.stepBackIntoSession();
       expect(fit.route, 'session');
       expect(fit.sessionPaused, isFalse);
+      expect(fit.session!.restRemaining, isNotNull);
+    });
+
+    test('pausado a mano sigue pausado al salir y volver', () {
+      fit.startRoutine(routineOf(['Barbell Bench Press']));
+      fit.endCountdown();
+      fit.toggleSessionPause();
+      fit.stepOutOfSession();
+      fit.stepBackIntoSession();
+      expect(fit.sessionPaused, isTrue);
     });
 
     test('empezar otra cosa con uno aparcado vuelve al aparcado', () {
@@ -484,6 +498,35 @@ void main() {
       fit.startRoutine(routineOf(['Barbell Squat']));
       expect(fit.session, same(session));
       expect(fit.route, 'session');
+    });
+  });
+  group('#445 entreno olvidado', () {
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      await Store.instance.init();
+      fit.resetAllData();
+      fit.onboarded = true;
+    });
+
+    test('la última serie guarda su hora y se puede acabar ahí', () {
+      final ex = fit.allExercises.first;
+      fit.session = WorkoutSession()..exercises = [SessionExercise(ex.id, ex.name, ex.primary, [SessionSet(10, 20, false), SessionSet(10, 20, false)])];
+      fit.toggleSet(0, 0);
+      final s = fit.session!;
+      expect(s.lastDoneAt, isNotNull);
+      expect(s.lastDoneElapsed, isNotNull);
+      final again = WorkoutSession.fromJson(jsonDecode(jsonEncode(s.toJson())) as Map<String, dynamic>);
+      expect(again.lastDoneElapsed, s.lastDoneElapsed);
+      fit.finishSession();
+      expect(fit.forgotEndAt, isNull);
+      s.lastDoneElapsed = 1200;
+      s.summaryDuration = 1200 + 45 * 60;
+      fit.setSessionDuration(fit.filedSession!, s.summaryDuration!);
+      expect(fit.forgotEndAt, isNotNull);
+      fit.endAtLastSet();
+      expect(fit.filedSession!.durationSec, 1260);
+      expect(s.summaryDuration, 1260);
+      expect(fit.forgotEndAt, isNull);
     });
   });
 }

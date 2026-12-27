@@ -153,8 +153,16 @@ void main() {
       fit.importPlan('{"name":"X","exercises":[{"name":"Treadmill Run","time":600}]}');
       final routine = fit.routines.single;
       final sets = fit.plannedSets(routine, routine.exerciseIds.single);
-      expect(sets, isNotEmpty);
+      expect(sets, hasLength(1));
       expect(sets.first.sec, 600);
+    });
+
+    test('a timed hold without "sets" still gets three sets', () {
+      fit.importPlan('{"name":"X","exercises":[{"name":"Hollow Body Hold","time":45}]}');
+      final routine = fit.routines.single;
+      final sets = fit.plannedSets(routine, routine.exerciseIds.single);
+      expect(sets, hasLength(kDefaultRoutineSets));
+      expect(sets.every((s) => s.sec == 45), isTrue);
     });
 
     test('el CSV acepta columnas de tiempo y distancia', () {
@@ -163,6 +171,12 @@ void main() {
       expect(items.first.sec, 1800);
       expect(items.first.km, 5);
       expect(items.last.sec, 45);
+    });
+
+    test('el CSV conserva el rango de repeticiones y no revienta con un número enorme', () {
+      final item = parsePlan('routine,exercise,sets,reps\nPush,Bench Press,3,8-12').single.items.single;
+      expect((item.reps, item.repsMax), (8, 12));
+      expect(parsePlan('routine,exercise,sets,reps\nPush,Bench Press,3,99999999999999999999').single.items.single.reps, isNull);
     });
 
     test('avisa cuando no hay nada que emparejar', () {

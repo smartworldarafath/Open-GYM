@@ -123,6 +123,14 @@ mixin LibraryState on FitCore {
     notifyListeners();
   }
 
+  bool canBrowseMuscle(String id) => kFilterMuscles.contains(id);
+
+  void browseMuscle(String id) {
+    clearExFilters();
+    exMuscleFilter = id;
+    goExercises();
+  }
+
   void setMuscleFilter(String id) {
     exMuscleFilter = exMuscleFilter == id ? null : id;
     exZoneFilter = null;
@@ -218,10 +226,13 @@ mixin LibraryState on FitCore {
 
   List<String> activeExerciseSteps(Exercise ex) => exerciseSteps(ex);
 
-  List<Exercise> similarExercises(Exercise ex, int n) => allExercises
-      .where((e) => e.id != ex.id && e.primary == ex.primary)
-      .take(n)
-      .toList();
+  List<Exercise> similarExercises(Exercise ex, int n) {
+    final all = allExercises;
+    return [...all.skip(kExercises.length).toList().reversed, ...all.take(kExercises.length)]
+        .where((e) => e.id != ex.id && e.primary == ex.primary && !isArchived(e.id))
+        .take(n)
+        .toList();
+  }
 
   String addCustomExercise({
     required String name,
@@ -234,6 +245,7 @@ mixin LibraryState on FitCore {
     List<String> aliases = const [],
     String kind = '',
     String art = '',
+    DetailedMuscleSelection? detail,
   }) {
     final id = 'c${DateTime.now().microsecondsSinceEpoch}-${_customSeq++}';
     customExercises.add(Exercise(
@@ -249,6 +261,7 @@ mixin LibraryState on FitCore {
       aliases: _cleanAliases(name, aliases),
       kind: kExerciseKinds.contains(kind) ? kind : '',
     ));
+    if (detail != null) _detailedMuscles.set(id, detail);
     _persist();
     notifyListeners();
     return id;
@@ -265,6 +278,7 @@ mixin LibraryState on FitCore {
     List<String> secondary = const [],
     List<String>? aliases,
     String? kind,
+    DetailedMuscleSelection? detail,
   }) {
     final i = customExercises.indexWhere((e) => e.id == id);
     if (i < 0 || name.trim().isEmpty) return;
@@ -279,6 +293,7 @@ mixin LibraryState on FitCore {
       aliases: _cleanAliases(name, aliases ?? customExercises[i].aliases),
       kind: kind == null ? null : (kExerciseKinds.contains(kind) ? kind : ''),
     );
+    if (detail != null) _detailedMuscles.set(id, detail);
     modeOverride.remove(id);
     _persist();
     notifyListeners();
@@ -356,15 +371,18 @@ mixin LibraryState on FitCore {
     final to = exerciseById(toId);
     if (to == null || fromId == toId || !isCustom(fromId) || modeOf(fromId) != modeOf(toId)) return;
     for (final s in sessions) {
-      final i = s.exercises.indexWhere((e) => e.id == fromId);
-      if (i < 0) continue;
-      final from = s.exercises[i];
-      final j = s.exercises.indexWhere((e) => e.id == toId);
-      if (j < 0) {
-        s.exercises[i] = LoggedExercise(to.id, to.name, to.primary, from.sets, incline: from.incline, kcal: from.kcal);
-      } else {
-        s.exercises[j].sets.addAll(from.sets);
-        s.exercises.removeAt(i);
+      if (!s.exercises.any((e) => e.id == fromId)) continue;
+      final both = s.exercises.any((e) => e.id == toId);
+      for (var i = s.exercises.indexWhere((e) => e.id == fromId);
+          i >= 0;
+          i = s.exercises.indexWhere((e) => e.id == fromId)) {
+        final from = s.exercises[i];
+        if (both) {
+          s.exercises.firstWhere((e) => e.id == toId).sets.addAll(from.sets);
+          s.exercises.removeAt(i);
+        } else {
+          s.exercises[i] = LoggedExercise(to.id, to.name, to.primary, from.sets, incline: from.incline, kcal: from.kcal);
+        }
       }
     }
     persistNow();
@@ -534,6 +552,27 @@ mixin LibraryState on FitCore {
     notifyListeners();
   }
 
+  int bodyShareDefault(String id) {
+    if (_wholeBody.contains(id) || isAssisted(id)) return 100;
+    final name = (exerciseById(id)?.name ?? '').toLowerCase();
+    return name.contains('push-up') || name.contains('push up') || name.contains('pushup') ? 65 : 100;
+  }
+
+  int bodyShareOf(String id) => bodyShare[id] ?? bodyShareDefault(id);
+
+  bool hasOwnBodyShare(String id) => bodyShare.containsKey(id);
+
+  void setBodyShare(String id, int? percent) {
+    final v = percent?.clamp(5, 100);
+    if (v == null || v == bodyShareDefault(id)) {
+      bodyShare.remove(id);
+    } else {
+      bodyShare[id] = v;
+    }
+    _persist();
+    notifyListeners();
+  }
+
   List<BodyweightEntry>? _bodyCache;
   int _bodyCacheOf = -1;
 
@@ -563,7 +602,7 @@ mixin LibraryState on FitCore {
 
   double loadOf(String id, double weight, DateTime day) {
     if (!carriesBody(id)) return weight;
-    final body = bodyweightKgOn(day);
+    final body = bodyweightKgOn(day) * bodyShareOf(id) / 100;
     if (body <= 0) return weight;
     return isAssisted(id) ? math.max(0.0, body - weight) : body + weight;
   }

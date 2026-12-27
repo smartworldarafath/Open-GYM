@@ -53,13 +53,13 @@ class CircuitSection extends StatelessWidget {
           onTap: () => showCircuitEditor(context),
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-            decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(20)),
+            decoration: BoxDecoration(color: gc.bgRaised, borderRadius: BorderRadius.circular(22)),
             child: Row(children: [
               Container(
                 width: 40,
                 height: 40,
-                decoration: BoxDecoration(color: gc.bgRaised2, borderRadius: BorderRadius.circular(13)),
-                child: Icon(PhosphorIconsRegular.timer, size: 19, color: gc.accent),
+                decoration: BoxDecoration(color: gc.bgRaised2, shape: BoxShape.circle),
+                child: Icon(PhosphorIconsRegular.timer, size: 19, color: gc.text),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -69,7 +69,7 @@ class CircuitSection extends StatelessWidget {
                   Text(t.circuitsHint, style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textSecondary)),
                 ]),
               ),
-              Icon(PhosphorIconsBold.plus, size: 15, color: gc.textTertiary),
+              const AddMark(),
             ]),
           ),
         )
@@ -336,7 +336,7 @@ class _CircuitEditorState extends State<_CircuitEditor> {
           const SizedBox(height: 10),
           const SheetHandle(),
           Expanded(
-            child: ReorderableListView.builder(
+            child: ScrollFade(child: ReorderableListView.builder(
               padding: const EdgeInsets.fromLTRB(20, 14, 20, 12),
               buildDefaultDragHandles: false,
               proxyDecorator: (child, _, _) => Material(color: Colors.transparent, child: child),
@@ -417,7 +417,7 @@ class _CircuitEditorState extends State<_CircuitEditor> {
                 _keys.insert(to, k);
               }),
               itemBuilder: (_, i) => _stepRow(gc, i),
-            ),
+            )),
           ),
           Padding(
             padding: EdgeInsets.fromLTRB(20, 4, 20, 12 + MediaQuery.paddingOf(context).bottom),
@@ -442,15 +442,17 @@ class _CircuitEditorState extends State<_CircuitEditor> {
   }
 }
 
-Future<String?> pickCircuitExercise(BuildContext context) => showAppSheet<String>(
+Future<String?> pickCircuitExercise(BuildContext context, {String? title}) => showAppSheet<String>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => const _ExercisePick(),
+      builder: (_) => _ExercisePick(title: title),
     );
 
 class _ExercisePick extends StatefulWidget {
-  const _ExercisePick();
+  const _ExercisePick({this.title});
+
+  final String? title;
 
   @override
   State<_ExercisePick> createState() => _ExercisePickState();
@@ -486,7 +488,7 @@ class _ExercisePickState extends State<_ExercisePick> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const SheetHandle(),
           const SizedBox(height: 16),
-          SheetTitle(t.circuitPickExercise),
+          SheetTitle(widget.title ?? t.circuitPickExercise),
           const SizedBox(height: 14),
           SearchField(
             controller: _q,
@@ -496,7 +498,7 @@ class _ExercisePickState extends State<_ExercisePick> {
           ),
           const SizedBox(height: 12),
           Expanded(
-            child: ListView.builder(
+            child: ScrollFade(child: ListView.builder(
               itemCount: results.length,
               itemBuilder: (_, i) {
                 final ex = results[i];
@@ -520,7 +522,7 @@ class _ExercisePickState extends State<_ExercisePick> {
                   ),
                 );
               },
-            ),
+            )),
           ),
         ]),
       ),

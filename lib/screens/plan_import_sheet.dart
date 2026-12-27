@@ -138,17 +138,15 @@ class _PlanImportSheetState extends State<_PlanImportSheet> {
       padding: sheetPad(context).add(EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom)),
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.9),
       decoration: sheetDecoration(gc),
-      child: SingleChildScrollView(
+      child: SheetScroll(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SheetHandle(),
             const SizedBox(height: 18),
-            Text(titleCase(t.importRoutines), style: AppTheme.f(19, weight: FontWeight.w800, color: gc.text)),
-            const SizedBox(height: 6),
-            Text(t.importPasteHint,
-                style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary, height: 1.4)),
+            SheetTitle(titleCase(t.importRoutines),
+                subtitle: fit.aiOn ? t.importPasteHint : t.importPasteHintNoAi),
             const SizedBox(height: 14),
             if (_field) ...[
               TextField(
@@ -250,7 +248,7 @@ class _PlanImportSheetState extends State<_PlanImportSheet> {
               if (!_field) ...[
                 const SizedBox(height: 10),
                 Align(
-                  alignment: Alignment.centerLeft,
+                  alignment: AlignmentDirectional.centerStart,
                   child: Pill(
                     label: t.pasteAction,
                     bg: gc.bgRaised2,

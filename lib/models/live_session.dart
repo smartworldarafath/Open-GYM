@@ -69,6 +69,7 @@ class SessionExercise {
   bool jumpNext;
   final String? swappedFrom;
   String? slot;
+  int skips = 0;
 
   String get routineSlot => slot ?? swappedFrom ?? id;
 
@@ -114,6 +115,9 @@ class WorkoutSession {
   int? summaryVolume;
   int? summarySets;
   int? summaryDuration;
+  DateTime? lastDoneAt;
+  int? lastDoneElapsed;
+  LoggedSession? reopened;
 
   int? get restRemaining {
     final frozen = restFrozen;
@@ -146,6 +150,9 @@ class WorkoutSession {
         'sv': summaryVolume,
         'ss': summarySets,
         'sd': summaryDuration,
+        if (lastDoneAt != null) 'ld': lastDoneAt!.toIso8601String(),
+        if (lastDoneElapsed != null) 'le': lastDoneElapsed,
+        if (reopened != null) 'ro': reopened!.toJson(),
       };
 
   factory WorkoutSession.fromJson(Map<String, dynamic> j) => WorkoutSession()
@@ -164,5 +171,8 @@ class WorkoutSession {
     ..restSwitch = j['rsw'] as bool? ?? false
     ..summaryVolume = (j['sv'] as num?)?.toInt()
     ..summarySets = (j['ss'] as num?)?.toInt()
-    ..summaryDuration = (j['sd'] as num?)?.toInt();
+    ..summaryDuration = (j['sd'] as num?)?.toInt()
+    ..lastDoneAt = DateTime.tryParse((j['ld'] as String?) ?? '')
+    ..lastDoneElapsed = (j['le'] as num?)?.toInt()
+    ..reopened = j['ro'] is Map ? LoggedSession.fromJson((j['ro'] as Map).cast<String, dynamic>()) : null;
 }

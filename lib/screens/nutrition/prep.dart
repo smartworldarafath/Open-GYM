@@ -218,10 +218,7 @@ class _BatchEditorState extends State<_BatchEditor> {
       if (widget.batch != null) ...[
         const SizedBox(height: 8),
         Center(
-          child: TextButton(
-            onPressed: _delete,
-            child: Text(t.delete, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.danger)),
-          ),
+          child: LinkButton(t.delete, onTap: _delete, color: gc.danger),
         ),
       ],
     ]);
@@ -341,15 +338,15 @@ class _BatchLogSheetState extends State<_BatchLogSheet> {
           ToolRow(
             label: t.amountLabel,
             control: StepperControl(
-              value: _amount(_grams, false),
+              value: _amount(_take, false),
               minWidth: 86,
-              onDec: () => setState(() => _grams = (_grams - _gramStep).clamp(5, b.leftGrams).toDouble()),
-              onInc: () => setState(() => _grams = (_grams + _gramStep).clamp(5, b.leftGrams).toDouble()),
+              onDec: () => setState(() => _grams = (_take - _gramStep).clamp(math.min(5, b.leftGrams), b.leftGrams).toDouble()),
+              onInc: () => setState(() => _grams = (_take + _gramStep).clamp(math.min(5, b.leftGrams), b.leftGrams).toDouble()),
               onEdit: () async {
                 final k = fit.isLb ? _ozOf(false) : 1.0;
                 final v = await askNumber(context,
-                    title: t.amountIn(_amtUnit(false)), initial: fmt((_grams / k * 10).round() / 10), decimal: true);
-                if (v != null && v > 0 && mounted) setState(() => _grams = (v * k).clamp(1, b.leftGrams).toDouble());
+                    title: t.amountIn(_amtUnit(false)), initial: fmt((_take / k * 10).round() / 10), decimal: true);
+                if (v != null && v > 0 && mounted) setState(() => _grams = (v * k).clamp(math.min(1, b.leftGrams), b.leftGrams).toDouble());
               },
             ),
           ),
@@ -372,18 +369,12 @@ class _BatchLogSheetState extends State<_BatchLogSheet> {
         ),
       ],
       const SizedBox(height: 8),
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        TextButton(
-          onPressed: _weigh,
-          child: Text(t.prepWeighLeft, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textSecondary)),
-        ),
-        TextButton(
-          onPressed: () {
+      Wrap(alignment: WrapAlignment.center, children: [
+        LinkButton(t.prepWeighLeft, onTap: _weigh, color: gc.textSecondary),
+        LinkButton(t.prepEdit, onTap: () {
             Navigator.of(context).pop();
             showBatchEditor(context, batch: b);
-          },
-          child: Text(t.prepEdit, style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textSecondary)),
-        ),
+          }, color: gc.textSecondary),
       ]),
     ]);
   }
@@ -398,8 +389,7 @@ class _DayStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
+    final today = todayDate();
     final days = [
       if (value.isBefore(today)) value,
       for (var i = 0; i < 7; i++) shiftDays(today, i),
@@ -411,10 +401,9 @@ class _DayStrip extends StatelessWidget {
       return t.weekdayShort(d.weekday);
     }
 
-    return SingleChildScrollView(
+    return ScrollFade(axis: Axis.horizontal, fade: 22, child: SingleChildScrollView(
       key: const PageStorageKey('h-prep-415'),
       scrollDirection: Axis.horizontal,
-      clipBehavior: Clip.none,
       child: Row(children: [
         for (final d in days)
           Pressable(
@@ -441,6 +430,6 @@ class _DayStrip extends StatelessWidget {
             ),
           ),
       ]),
-    );
+    ));
   }
 }

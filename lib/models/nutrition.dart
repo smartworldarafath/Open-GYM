@@ -377,12 +377,12 @@ class FoodEntry {
 
   double get shownGrams => cooked > 0 ? totalGrams * cooked : totalGrams;
 
-  FoodEntry copyWith({String? id, DateTime? at, double? servings, Meal? meal, String? name, Macros? per}) => FoodEntry(
+  FoodEntry copyWith({String? id, DateTime? at, double? servings, Meal? meal, String? name, Macros? per, String? foodId}) => FoodEntry(
         id: id ?? this.id,
         at: at ?? this.at,
         meal: meal ?? this.meal,
         name: name ?? this.name,
-        foodId: foodId,
+        foodId: foodId ?? this.foodId,
         servings: servings ?? this.servings,
         grams: grams,
         liquid: liquid,
@@ -540,6 +540,7 @@ class Supplement {
     this.every = 1,
     this.from,
     this.until,
+    this.past = const [],
   });
 
   final String id;
@@ -554,6 +555,7 @@ class Supplement {
   final int every;
   final DateTime? from;
   final DateTime? until;
+  final List<({DateTime until, int days, int every})> past;
 
   bool get everyDay => days == 0 && every <= 1;
 
@@ -565,10 +567,21 @@ class Supplement {
     final d = DateTime.utc(day.year, day.month, day.day);
     final start = from == null ? null : DateTime.utc(from!.year, from!.month, from!.day);
     final end = until == null ? null : DateTime.utc(until!.year, until!.month, until!.day);
-    if (start != null && d.isBefore(start)) return false;
     if (end != null && d.isAfter(end)) return false;
+    var days = this.days, every = this.every;
+    var early = start != null && d.isBefore(start);
+    for (final era in past) {
+      final last = DateTime.utc(era.until.year, era.until.month, era.until.day);
+      if (!d.isAfter(last)) {
+        days = era.days;
+        every = era.every;
+        if (every <= 1 && start != null && start.isAfter(last)) early = false;
+        break;
+      }
+    }
+    if (early) return false;
     if (every > 1) return d.difference(start ?? d).inDays % every == 0;
-    return onWeekday(day.weekday);
+    return days == 0 || days & (1 << day.weekday) != 0;
   }
 
   Supplement copyWith({
@@ -587,6 +600,7 @@ class Supplement {
     DateTime? from,
     DateTime? until,
     bool clearUntil = false,
+    List<({DateTime until, int days, int every})>? past,
   }) =>
       Supplement(
         id: id,
@@ -601,6 +615,7 @@ class Supplement {
         every: every ?? this.every,
         from: from ?? this.from,
         until: clearUntil ? null : (until ?? this.until),
+        past: past ?? this.past,
       );
 
   static String _date(DateTime d) =>
@@ -624,6 +639,10 @@ class Supplement {
         if (every > 1) 'e': every,
         if (from != null) 'f': _date(from!),
         if (until != null) 'u': _date(until!),
+        if (past.isNotEmpty)
+          'h': [
+            for (final era in past) {'u': _date(era.until), if (era.days != 0) 'w': era.days, if (era.every > 1) 'e': era.every},
+          ],
       };
 
   factory Supplement.fromJson(Map<String, dynamic> j) {
@@ -645,6 +664,15 @@ class Supplement {
         every: ((j['e'] as num?)?.toInt() ?? 1).clamp(1, 90),
         from: _readDate(j['f']),
         until: _readDate(j['u']),
+        past: [
+          for (final h in (j['h'] as List?) ?? const [])
+            if ((h is Map ? _readDate(h['u']) : null) case final DateTime u)
+              (
+                until: u,
+                days: ((h['w'] as num?)?.toInt() ?? 0) & 0xFE,
+                every: ((h['e'] as num?)?.toInt() ?? 1).clamp(1, 90),
+              ),
+        ],
       );
   }
 }

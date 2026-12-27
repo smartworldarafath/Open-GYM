@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gymmane/catalog/exercise_catalog.dart';
+import 'package:gymmane/models/workout.dart';
 import 'package:gymmane/state/fit_state.dart';
 
 void main() {
@@ -205,12 +206,39 @@ void main() {
   });
 
   group('Warm-up', () {
-    test('ramps 40/60/80/90% of the target, rounded to 2.5', () {
+    test('ramps 40/60/80% of the target, the same ramp as the automatic warm-ups', () {
       fit.warmupTarget = 100;
       final sets = fit.warmupSets;
-      expect(sets.map((s) => s.pct), ['40%', '60%', '80%', '90%']);
-      expect(sets.map((s) => s.weight), [40.0, 60.0, 80.0, 90.0]);
-      expect(sets.map((s) => s.reps), [10, 5, 3, 1]);
+      expect(sets.map((s) => s.pct), ['40\u00A0%', '60\u00A0%', '80\u00A0%']);
+      expect(sets.map((s) => s.weight), [40.0, 60.0, 80.0]);
+      expect(sets.map((s) => s.reps), [10, 5, 3]);
+    });
+
+    test('your own ramp: steps stay in order, it is saved and the workout warms up with it', () {
+      fit.addRampStep();
+      expect(fit.warmupRamp.last, (90, 1));
+      fit.setRampStep(1, pct: 85);
+      expect(fit.warmupRamp[1].$1, 75, reason: 'never past the next step');
+      fit.setRampStep(0, reps: 8);
+      expect(fit.customRamp, isTrue);
+      expect(fit.toJson()['warmupRamp'], [[40, 8], [75, 5], [80, 3], [90, 1]]);
+
+      final bench = fit.matchExerciseByName('Bench Press')!.id;
+      fit.sessions.add(LoggedSession(DateTime.now().subtract(const Duration(days: 2)), 1200, [
+        LoggedExercise(bench, 'Bench Press', 'chest', [LoggedSet(5, 100)])
+      ]));
+      if (!fit.warmsUp(bench)) fit.toggleAutoWarmup(bench);
+      final r = fit.createRoutine('Ramp');
+      fit.toggleRoutineExercise(r, bench);
+      fit.startRoutine(fit.routines.firstWhere((x) => x.id == r));
+      final warm = fit.session!.exercises.single.sets.where((st) => !st.counts).toList();
+      expect([for (final st in warm) (st.reps, st.weight)], [(8, 40.0), (5, 75.0), (3, 80.0), (1, 90.0)]);
+      fit.saveAndExit();
+
+      fit.removeRampStep(3);
+      fit.resetRamp();
+      expect(fit.customRamp, isFalse);
+      expect(fit.toJson().containsKey('warmupRamp'), isFalse);
     });
 
     test('weights land on loadable plate increments', () {
@@ -241,5 +269,26 @@ void main() {
     expect(fit.waterLiters, 2.8);
     fit.bumpWaterMinutes(60);
     expect(fit.waterLiters, 3.5);
+  });
+  test('the activity level is suggested from the last four weeks of workouts', () {
+    fit.sessions.clear();
+    expect(fit.suggestedActivity, isNull);
+    final now = DateTime.now();
+    void log(int n) {
+      fit.sessions.clear();
+      for (var i = 0; i < n; i++) {
+        fit.sessions.add(LoggedSession(now.subtract(Duration(days: i * 27 ~/ n.clamp(1, 99) + 1)), 1800, []));
+      }
+    }
+
+    fit.sessions.add(LoggedSession(now.subtract(const Duration(days: 60)), 1800, []));
+    expect(fit.suggestedActivity, 1.2);
+    log(6);
+    expect(fit.suggestedActivity, 1.375);
+    log(16);
+    expect(fit.suggestedActivity, 1.55);
+    log(24);
+    expect(fit.suggestedActivity, 1.725);
+    fit.sessions.clear();
   });
 }

@@ -21,10 +21,26 @@ Color _heat(int level, GymColors gc) => level < 0
         : heatLevelColor(gc, level);
 
 BoxDecoration _card(GymColors gc, bool framed, double radius) => BoxDecoration(
-      color: gc.bgRaised,
+      color: fit.widgetGlass && gc.bgRaised.a > 0 ? gc.bgRaised.withValues(alpha: fit.widgetOpacity / 100) : gc.bgRaised,
       borderRadius: framed ? BorderRadius.circular(radius) : null,
-      border: framed ? Border.all(color: gc.border, width: _kBorder) : null,
+      border: framed
+          ? Border.all(color: fit.widgetGlass || gc.bgRaised.a == 0 ? Colors.transparent : gc.border, width: _kBorder)
+          : null,
     );
+
+GymColors glassWidgetColors(GymColors gc) {
+  final dark = gc.text.computeLuminance() > 0.5;
+  final ink = dark ? Colors.white : const Color(0xFF14141A);
+  return gc.copyWith(
+    text: ink,
+    textSecondary: ink.withValues(alpha: 0.78),
+    textTertiary: ink.withValues(alpha: 0.6),
+    bgRaised2: ink.withValues(alpha: 0.14),
+    mutedFill: ink.withValues(alpha: 0.14),
+    heatEmpty: ink.withValues(alpha: 0.12),
+    border: ink.withValues(alpha: 0.22),
+  );
+}
 
 class HeatmapWidgetView extends StatelessWidget {
   const HeatmapWidgetView({
@@ -173,7 +189,7 @@ class StatsWidgetView extends StatelessWidget {
                       color: gc.text)),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
@@ -252,6 +268,7 @@ class TodayWidgetView extends StatelessWidget {
     required this.planned,
     required this.streak,
     this.rest = false,
+    this.label,
     this.size = const Size(120, 120),
     this.framed = true,
   });
@@ -261,35 +278,178 @@ class TodayWidgetView extends StatelessWidget {
   final bool planned;
   final bool rest;
   final int streak;
+  final String? label;
   final Size size;
   final bool framed;
 
   @override
   Widget build(BuildContext context) {
     final side = size.shortestSide;
-    final tone = planned ? gc.brass : gc.textTertiary;
+    final name = rest ? null : label?.trim();
+    final named = name != null && name.isNotEmpty;
+    final ring = side * (named ? 0.44 : 0.62);
+    final mark = _mark(side, ring);
     return Container(
       width: size.width,
       height: size.height,
       decoration: _card(gc, framed, side * 0.3),
-      child: Center(
-        child: Container(
-          width: side * 0.62,
-          height: side * 0.62,
-          decoration: BoxDecoration(
-            color: done ? gc.accent : (rest ? gc.sageSoft : Colors.transparent),
-            shape: BoxShape.circle,
-            border: done || rest ? null : Border.all(color: planned ? gc.brass : gc.border, width: side * 0.035),
-          ),
-          child: Center(
-            child: done
-                ? Icon(Icons.check_rounded, size: side * 0.34, color: gc.bgRaised)
-                : rest
-                    ? Icon(Icons.local_cafe_rounded, size: side * 0.24, color: gc.sage)
-                    : Icon(Icons.fitness_center_rounded, size: side * 0.22, color: tone),
-          ),
-        ),
+      padding: named ? EdgeInsets.symmetric(horizontal: side * 0.1) : null,
+      child: !named
+          ? Center(child: mark)
+          : Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              mark,
+              SizedBox(height: side * 0.07),
+              Text(
+                name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontFamily: _kDisplay,
+                    fontSize: side * 0.105,
+                    height: 1.1,
+                    fontWeight: FontWeight.w800,
+                    color: gc.text),
+              ),
+            ]),
+    );
+  }
+
+  Widget _mark(double side, double ring) {
+    final tone = planned ? gc.brass : gc.textTertiary;
+    final k = ring / (side * 0.62);
+    return Container(
+      width: ring,
+      height: ring,
+      decoration: BoxDecoration(
+        color: done ? gc.accent : (rest ? gc.sageSoft : Colors.transparent),
+        shape: BoxShape.circle,
+        border: done || rest ? null : Border.all(color: planned ? gc.brass : gc.border, width: side * 0.035 * k.clamp(0.8, 1)),
       ),
+      child: Center(
+        child: done
+            ? Icon(Icons.check_rounded, size: side * 0.34 * k, color: gc.bg)
+            : rest
+                ? Icon(Icons.local_cafe_rounded, size: side * 0.24 * k, color: gc.sage)
+                : Icon(Icons.fitness_center_rounded, size: side * 0.22 * k, color: tone),
+      ),
+    );
+  }
+}
+
+class MonthWidgetView extends StatelessWidget {
+  const MonthWidgetView({
+    super.key,
+    required this.gc,
+    required this.month,
+    required this.done,
+    this.size = const Size(240, 240),
+    this.framed = true,
+  });
+
+  final GymColors gc;
+  final DateTime month;
+  final List<bool> done;
+  final Size size;
+  final bool framed;
+
+  static const pad = 16.0;
+  static const _head = 24.0;
+  static const _names = 20.0;
+  static const _gap = 3.0;
+
+  static int leadOf(DateTime month) => (DateTime(month.year, month.month).weekday - fit.weekStartDay + 7) % 7;
+
+  static int daysOf(DateTime month) => DateTime(month.year, month.month + 1, 0).day;
+
+  static ({double col, double row, double cell, double corner, double top, double inset}) _fit(
+      DateTime month, Size size, bool framed) {
+    final inset = pad + (framed ? _kBorder : 0);
+    final rows = ((leadOf(month) + daysOf(month)) / 7).ceil();
+    final top = inset + _head + _names;
+    final col = (size.width - inset * 2) / 7;
+    final row = (size.height - inset - top) / rows;
+    final cell = math.min(col, row) - _gap;
+    return (col: col, row: row, cell: cell, corner: cell * 0.32, top: top, inset: inset);
+  }
+
+  static List<double> geometry(DateTime month, Size size, {bool framed = true}) {
+    final g = _fit(month, size, framed);
+    return [
+      (g.inset + g.col / 2) / size.width,
+      g.col / size.width,
+      (g.top + g.row / 2) / size.height,
+      g.row / size.height,
+      (g.cell / 2 - 1) / size.width,
+      (g.corner - 1) / size.width,
+      2 / size.width,
+      leadOf(month).toDouble(),
+    ];
+  }
+
+  Widget _text(String s, double fontSize, FontWeight weight, Color color) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(s,
+            maxLines: 1,
+            style: TextStyle(fontFamily: _kBody, fontSize: fontSize, height: 1.2, fontWeight: weight, color: color)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final g = _fit(month, size, framed);
+    final lead = leadOf(month);
+    final days = daysOf(month);
+    final rows = ((lead + days) / 7).ceil();
+    return Container(
+      width: size.width,
+      height: size.height,
+      padding: const EdgeInsets.all(pad),
+      decoration: _card(gc, framed, 24),
+      child: Column(children: [
+        SizedBox(
+          height: _head,
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const SizedBox(width: 4),
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                child: _text(t.monthName(month.month), 16, FontWeight.w800, gc.text),
+              ),
+            ),
+            const SizedBox(width: 8),
+            _text(t.dayCount(done.where((d) => d).length), 13, FontWeight.w700, gc.accent),
+            const SizedBox(width: 4),
+          ]),
+        ),
+        SizedBox(
+          height: _names,
+          child: Row(children: [
+            for (var i = 0; i < 7; i++)
+              Expanded(child: Center(child: _text(t.weekdayInitial(fit.weekdayAt(i)), 10, FontWeight.w700, gc.textTertiary))),
+          ]),
+        ),
+        for (var r = 0; r < rows; r++)
+          SizedBox(
+            height: g.row,
+            child: Row(children: [
+              for (var c = 0; c < 7; c++)
+                Expanded(child: Center(child: _cell(r * 7 + c - lead + 1, days, g.cell, g.corner))),
+            ]),
+          ),
+      ]),
+    );
+  }
+
+  Widget _cell(int d, int days, double cell, double corner) {
+    if (d < 1 || d > days) return const SizedBox();
+    final on = d <= done.length && done[d - 1];
+    return Container(
+      width: cell,
+      height: cell,
+      padding: const EdgeInsets.all(2),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(color: on ? gc.ember : null, borderRadius: BorderRadius.circular(corner)),
+      child: _text('$d', 12, on ? FontWeight.w800 : FontWeight.w600, on ? gc.onEmber : gc.textSecondary),
     );
   }
 }
@@ -506,6 +666,119 @@ class BodyWidgetView extends StatelessWidget {
   }
 }
 
+class MusclesWidgetView extends StatelessWidget {
+  const MusclesWidgetView({
+    super.key,
+    required this.gc,
+    required this.rows,
+    this.size = const Size(320, 220),
+    this.framed = true,
+  });
+
+  final GymColors gc;
+  final List<({String id, double sets, double target})> rows;
+  final Size size;
+  final bool framed;
+
+  static String _n(double v) => fmt((v * 2).round() / 2);
+
+  @override
+  Widget build(BuildContext context) {
+    const pad = 16.0;
+    final shown = rows.take(14).toList();
+    final half = (shown.length / 2).ceil();
+    Widget row(({String id, double sets, double target}) r) {
+      final pct = r.target <= 0 ? 0.0 : (r.sets / r.target).clamp(0.0, 1.0);
+      final done = r.target > 0 && r.sets >= r.target - 0.01;
+      return Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(
+            child: Text(t.muscle(r.id),
+                maxLines: 1,
+                overflow: TextOverflow.clip,
+                softWrap: false,
+                style: TextStyle(fontFamily: _kBody, fontSize: 11.5, fontWeight: FontWeight.w700, color: gc.text)),
+          ),
+          const SizedBox(width: 4),
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(
+                  text: _n(r.sets),
+                  style: TextStyle(fontFamily: _kDisplay, fontSize: 11.5, fontWeight: FontWeight.w800, color: gc.text)),
+              if (r.target > 0)
+                TextSpan(
+                    text: '/${_n(r.target)}',
+                    style: TextStyle(fontFamily: _kBody, fontSize: 10, fontWeight: FontWeight.w600, color: gc.textTertiary)),
+            ]),
+            textDirection: TextDirection.ltr,
+          ),
+        ]),
+        const SizedBox(height: 3),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(100),
+          child: SizedBox(
+            height: 3,
+            child: Stack(children: [
+              Positioned.fill(child: ColoredBox(color: gc.bgRaised2)),
+              FractionallySizedBox(
+                widthFactor: pct,
+                heightFactor: 1,
+                alignment: AlignmentDirectional.centerStart,
+                child: ColoredBox(color: done ? gc.sage : gc.text),
+              ),
+            ]),
+          ),
+        ),
+      ]);
+    }
+
+    Widget column(Iterable<({String id, double sets, double target})> list) => Column(children: [
+          for (final r in list) Expanded(child: row(r)),
+          for (var i = list.length; i < half; i++) const Expanded(child: SizedBox()),
+        ]);
+
+    return Container(
+      width: size.width,
+      height: size.height,
+      padding: const EdgeInsets.all(pad),
+      decoration: _card(gc, framed, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: 20,
+            child: Row(children: [
+              Expanded(
+                child: Text(t.muscleSetsList,
+                    maxLines: 1,
+                    overflow: TextOverflow.clip,
+                    softWrap: false,
+                    style: TextStyle(fontFamily: _kDisplay, fontSize: 15, fontWeight: FontWeight.w800, color: gc.text)),
+              ),
+              Text(titleCase(t.weekTab),
+                  style: TextStyle(fontFamily: _kBody, fontSize: 10.5, color: gc.textSecondary)),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: shown.isEmpty
+                ? Center(
+                    child: Text(t.muscleMapEmpty,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontFamily: _kBody, fontSize: 12, color: gc.textSecondary)),
+                  )
+                : Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Expanded(child: column(shown.take(half))),
+                    const SizedBox(width: 16),
+                    Expanded(child: column(shown.skip(half))),
+                  ]),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class VesselWidgetGeometry {
   const VesselWidgetGeometry._();
 
@@ -521,17 +794,20 @@ class VesselWidgetGeometry {
   static const barHeight = 6.0;
   static const pillTop = 122.0;
 
-  static List<double> fractions() => [
-        vesselLeft / size.width,
-        vesselTop / size.height,
-        vesselHeight / size.height,
-        columnLeft / size.width,
-        valueBaseline / size.height,
-        valueSize / size.height,
-        (columnRight - columnLeft) / size.width,
-        barTop / size.height,
-        barHeight / size.height,
-      ];
+  static List<double> fractions({bool framed = true}) {
+    final inset = framed ? _kBorder : 0;
+    return [
+      (vesselLeft + inset) / size.width,
+      (vesselTop + inset) / size.height,
+      vesselHeight / size.height,
+      (columnLeft + inset) / size.width,
+      (valueBaseline + inset) / size.height,
+      valueSize / size.height,
+      (columnRight - columnLeft) / size.width,
+      (barTop + inset) / size.height,
+      barHeight / size.height,
+    ];
+  }
 }
 
 class VesselWidgetView extends StatelessWidget {
@@ -562,17 +838,18 @@ class VesselWidgetView extends StatelessWidget {
     const left = VesselWidgetGeometry.columnLeft;
     const width = VesselWidgetGeometry.columnRight - VesselWidgetGeometry.columnLeft;
     final text = message;
+    final bare = gc.bgRaised.a == 0;
     return Container(
       width: g.width,
       height: g.height,
       decoration: _card(gc, framed, 24),
       child: Stack(children: [
         Positioned(
-          left: -34,
-          top: 34,
+          left: bare ? 0 : -34,
+          top: bare ? 46 : 34,
           child: Container(
-            width: 120,
-            height: 120,
+            width: bare ? 96 : 120,
+            height: bare ? 96 : 120,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               gradient: RadialGradient(colors: [tone.withValues(alpha: 0.18), tone.withValues(alpha: 0)]),

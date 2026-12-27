@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -152,6 +153,8 @@ class _KeyboardLift extends StatelessWidget {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final ratio = capRatio;
+    final view = View.of(context);
+    final statusBar = view.padding.top / view.devicePixelRatio;
     Widget lift(double? maxHeight) => Padding(
           padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
           child: MediaQuery(
@@ -161,8 +164,10 @@ class _KeyboardLift extends StatelessWidget {
                 : ConstrainedBox(constraints: BoxConstraints(maxHeight: maxHeight), child: child),
           ),
         );
-    if (ratio == null) return lift(null);
-    return LayoutBuilder(builder: (context, box) => lift(box.maxHeight * ratio));
+    return LayoutBuilder(builder: (context, box) {
+      final room = box.maxHeight - media.viewInsets.bottom - statusBar - 8;
+      return lift(math.max(0, ratio == null ? room : math.min(box.maxHeight * ratio, room)));
+    });
   }
 }
 
@@ -430,7 +435,7 @@ class GlassSurface extends StatelessWidget {
                 ],
                 stops: const [0, 0.6],
               ),
-              border: Border.all(color: Colors.white.withValues(alpha: dark ? 0.08 : 0.5), width: 0.8),
+              border: Border.all(color: dark ? Colors.white.withValues(alpha: 0.08) : gc.border.withValues(alpha: 0.7), width: 0.8),
             ),
             child: padding == null ? child : Padding(padding: padding!, child: child),
           ),

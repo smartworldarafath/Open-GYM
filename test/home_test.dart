@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gymmane/widgets/day_off_sheet.dart';
+import 'package:gymmane/app/gymmane_app.dart';
 import 'package:gymmane/l10n/l10n.dart';
 import 'package:gymmane/models/workout.dart';
 import 'package:gymmane/services/local_store.dart';
@@ -36,7 +38,7 @@ void main() {
     }
 
     LoggedSession done(String routineId, int ago) => LoggedSession(
-          DateTime.now().subtract(Duration(days: ago)),
+          DateTime.now().copyWith(hour: 12).subtract(Duration(days: ago)),
           1800,
           [LoggedExercise(ids[0], 'x', 'chest', [LoggedSet(8, 60)])],
           routineId: routineId,
@@ -51,6 +53,33 @@ void main() {
         fit.sessions.add(done(r, 0));
         expect(fit.pendingRoutinesOn(DateTime.now()), isEmpty);
         expect(fit.todayRoutine?.id, r);
+      });
+
+      testWidgets('#593 tocar la tarjeta de la rutina hecha abre su registro', (tester) async {
+        final r = routineWith('Pecho', ids.take(2).toList());
+        fit.weeklyPlan[DateTime.now().weekday] = r;
+        final other = LoggedSession(DateTime.now().copyWith(hour: 12, minute: 30), 600,
+            [LoggedExercise(ids[3], 'y', 'back', [LoggedSet(5, 40)])]);
+        final mine = done(r, 0);
+        fit.sessions.addAll([mine, other]);
+        fit.resetRoute('home');
+        await tester.pumpWidget(const GymManeApp());
+        await tester.pump();
+
+        await tester.tap(find.text(t.routineDoneToday));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(fit.route, 'workout');
+        expect(fit.viewedSession, same(mine), reason: 'la de su rutina, no la última suelta');
+
+        fit.popRoute();
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.tap(find.text(t.trainAgain));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(fit.session, isNotNull, reason: 'el botón sigue empezando otra vez');
+        expect(fit.route, isNot('workout'));
+        fit.saveAndExit();
+        await tester.pump(const Duration(seconds: 2));
       });
     });
 
@@ -116,6 +145,44 @@ void main() {
         LoggedExercise('x', 'X', 'chest', [LoggedSet(5, 60)]),
       ], routineId: b));
       expect(fit.isDayPartial(fit.todayIndex), isFalse);
+    });
+
+    test('#672 cambiar el plan no desmarca los días ya hechos', () {
+      fit.toggleMultiPlan();
+      final a = fit.createRoutine('A');
+      final b = fit.createRoutine('B');
+      final i = fit.todayIndex == 0 ? 6 : fit.todayIndex - 1;
+      final day = fit.todayIndex == 0 ? fit.dateForWeekday(0).subtract(const Duration(days: 1)) : fit.dateForWeekday(i);
+      fit.togglePlanDay(day.weekday, a);
+      LoggedSession done(int? left) => LoggedSession(day.copyWith(hour: 12), 600, [
+            LoggedExercise('x', 'X', 'chest', [LoggedSet(5, 60)]),
+          ], routineId: a, left: left);
+      if (fit.todayIndex > 0) {
+        fit.sessions.add(done(null));
+        fit.togglePlanDay(day.weekday, b);
+        expect(fit.isDayDone(i), isTrue);
+        expect(fit.isDayPartial(i), isFalse);
+        fit.sessions
+          ..clear()
+          ..add(done(1));
+        expect(fit.isDayPartial(i), isTrue);
+      }
+      expect(LoggedSession.fromJson(done(1).toJson()).left, 1);
+      fit.sessions.clear();
+      final today = DateTime.now().weekday;
+      final bench = fit.matchExerciseByName('Barbell Bench Press')!.id;
+      for (final r in [a, b]) {
+        fit.toggleRoutineExercise(r, bench);
+        if (!fit.plannedOn(today, r)) fit.togglePlanDay(today, r);
+      }
+      for (final (r, left) in [(a, 1), (b, 0)]) {
+        fit.startRoutine(fit.routines.firstWhere((x) => x.id == r));
+        fit.session!.exercises.first.sets.first.done = true;
+        fit.finishSession();
+        expect(fit.sessions.last.left, left);
+        fit.saveAndExit();
+      }
+      expect(done(0).toJson().containsKey('left'), isFalse);
     });
 
     test('un día con una sola rutina sigue igual que antes', () {
@@ -283,6 +350,98 @@ void main() {
         expect(fit.currentStreak, 2);
       });
     });
+
+    group('#488 racha por objetivo semanal', () {
+      DateTime on(int week, int day) {
+        final w = fit.weekStartDate;
+        return DateTime(w.year, w.month, w.day + 7 * week + day, 18);
+      }
+
+      void train(int week, List<int> days) {
+        for (final d in days) {
+          fit.sessions.add(logged(on(week, d), [LoggedSet(5, 60)]));
+        }
+      }
+
+      void goal(int n) => fit.updateProfile(weeklyGoalDelta: n - fit.profile.weeklyGoal);
+
+      setUp(() => goal(3));
+
+      test('entrenar otros días que los del plan no rompe la racha si se llega al objetivo', () {
+        final r = routineOf(['Barbell Bench Press']);
+        for (final i in [4, 5, 6]) {
+          fit.assignRoutineToDay(fit.weekdayAt(i), r.id);
+        }
+        train(-1, [0, 1, 2]);
+        train(-2, [0, 1, 2]);
+        expect(fit.currentStreak, 0);
+        fit.toggleStreakByGoal();
+        expect(fit.currentStreak, 6);
+      });
+
+      test('una semana acabada por debajo del objetivo rompe la racha', () {
+        fit.toggleStreakByGoal();
+        train(-1, [1, 3, 5]);
+        train(-2, [0, 6]);
+        train(-3, [0, 1, 2]);
+        expect(fit.currentStreak, 3);
+      });
+
+      test('la semana en curso no rompe la racha y suma lo que lleva', () {
+        fit.toggleStreakByGoal();
+        train(-1, [0, 2, 4]);
+        train(-2, [1, 3, 5]);
+        expect(fit.currentStreak, 6);
+        fit.sessions.add(logged(DateTime.now(), [LoggedSet(5, 60)]));
+        expect(fit.currentStreak, 7);
+      });
+
+      test('cada día libre baja el objetivo de esa semana', () {
+        fit.toggleStreakByGoal();
+        train(-1, [0, 2]);
+        train(-2, [0, 1, 2]);
+        expect(fit.currentStreak, 0);
+        fit.setDayOff(on(-1, 4), 'sick');
+        expect(fit.currentStreak, 5);
+      });
+
+      test('la primera semana, aunque sea corta, no rompe la racha', () {
+        fit.toggleStreakByGoal();
+        train(-1, [0, 1, 2]);
+        train(-2, [6]);
+        expect(fit.currentStreak, 4);
+      });
+
+      test('un objetivo de más de siete días pide la semana entera', () {
+        fit.toggleStreakByGoal();
+        goal(10);
+        train(-1, [0, 1, 2, 3, 4, 5, 6]);
+        train(-2, [0, 1, 2, 3, 4, 5]);
+        train(-3, [0]);
+        expect(fit.currentStreak, 7);
+      });
+
+      test('con rotación cuenta solo el objetivo semanal', () {
+        fit.setRotation(true);
+        fit.toggleRotationRoutine(routineOf(['Barbell Bench Press']).id);
+        fit.toggleStreakByGoal();
+        train(-1, [0, 1, 2]);
+        train(-2, [0, 1, 2]);
+        expect(fit.currentStreak, 6);
+      });
+
+      test('las semanas empiezan el día elegido en ajustes', () {
+        fit.toggleStreakByGoal();
+        goal(2);
+        fit.setWeekStart(DateTime.monday);
+        train(-1, [5, 6]);
+        train(-2, [0, 1]);
+        train(-3, [0]);
+        expect(fit.currentStreak, 5);
+        fit.setWeekStart(DateTime.sunday);
+        expect(fit.currentStreak, lessThan(5));
+      });
+    });
   });
 
   group('hábitos y ajustes de inicio', () {
@@ -321,7 +480,7 @@ void main() {
       test('el foco de hoy sigue siendo uno de los tres días', () {
         final today = DateTime.now();
         for (var week = 1; week <= 3; week++) {
-          fit.sessions.add(LoggedSession(today.subtract(Duration(days: 7 * week)), 3600,
+          fit.sessions.add(LoggedSession(today.copyWith(hour: 12).subtract(Duration(days: 7 * week)), 3600,
               [LoggedExercise(bench(), 'Bench', 'chest', [LoggedSet(5, 60)])]));
         }
         expect(fit.familyOnWeekday(today.weekday), 'push');
@@ -450,5 +609,42 @@ void main() {
       ));
       expect(find.byType(Transform), findsNothing);
     });
+  });
+
+  testWidgets('the home week goes back and a past day can be filled in', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await Store.instance.init();
+    fit.resetAllData();
+    fit.onboarded = true;
+    setAppLanguage('en');
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    fit.resetRoute('home');
+    await tester.pumpWidget(const GymManeApp());
+    await tester.pump(const Duration(seconds: 1));
+    final week = find.byKey(const ValueKey('home-weeks'));
+    expect(find.text(t.nutritionToday), findsNothing);
+    await tester.fling(week, const Offset(300, 0), 1200);
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    final day = shiftDays(fit.weekStartDate, -5);
+    expect(find.text(t.nutritionToday), findsOneWidget);
+    await tester.tap(find.descendant(of: week, matching: find.text('${day.day}')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(t.longDate(day)), findsOneWidget);
+    await tester.tap(find.text(dayOffLabel('travel')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(fit.dayOffOn(day), 'travel');
+    await tester.tap(find.text(t.nutritionToday));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text(t.nutritionToday), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 1));
   });
 }

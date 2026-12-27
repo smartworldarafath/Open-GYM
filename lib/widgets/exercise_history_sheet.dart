@@ -5,6 +5,7 @@ import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import '../l10n/l10n.dart';
 import '../models/exercise.dart';
 import '../models/workout.dart';
+import '../screens/trend_screen.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
@@ -78,17 +79,15 @@ class _ExerciseHistorySheetState extends State<ExerciseHistorySheet> {
       padding: sheetPad(context),
       constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.86),
       decoration: sheetDecoration(gc),
-      child: SingleChildScrollView(
+      child: SheetScroll(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SheetHandle(),
             const SizedBox(height: 18),
-            Text(ex == null ? '' : exerciseName(ex), style: AppTheme.f(19, weight: FontWeight.w800, color: gc.text)),
-            const SizedBox(height: 4),
-            Text('${titleCase(t.history)} · ${t.sessionCount(_history.length)}',
-                style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary)),
+            SheetTitle(ex == null ? '' : exerciseName(ex),
+                subtitle: '${titleCase(t.history)} · ${t.sessionCount(_history.length)}'),
             if (_record != null) ...[
               const SizedBox(height: 16),
               _records(gc, _record),
@@ -220,6 +219,11 @@ class _ExerciseHistorySheetState extends State<ExerciseHistorySheet> {
         ],
       );
 
+  void _full() {
+    final ex = fit.exerciseById(_id);
+    openTrendScreen(context, title: ex == null ? '' : exerciseName(ex), series: exerciseTrendSeries(_id));
+  }
+
   Widget _trend(GymColors gc) {
     final points = fit.exerciseTrend(_id, days: _range, relative: _relative);
     final values = [
@@ -299,10 +303,24 @@ class _ExerciseHistorySheetState extends State<ExerciseHistorySheet> {
                     ]),
                   ),
                 ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 2),
+                child: RoundAction(
+                  label: t.trendFullView,
+                  size: 34,
+                  onTap: _full,
+                  child: Icon(PhosphorIconsBold.arrowsOutSimple, size: 14, color: gc.text),
+                ),
+              ),
             ]),
             const SizedBox(height: 12),
             if (values.length >= 2)
-              TrendChart(values: values, height: 120, scale: (v) => _plain ? '${v.round()}' : fmt(v))
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _full,
+                child: TrendChart(values: values, height: 120, scale: (v) => _plain ? '${v.round()}' : fmt(v)),
+              )
             else
               SizedBox(
                 height: 120,

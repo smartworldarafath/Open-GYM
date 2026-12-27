@@ -1,12 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 
 import '../l10n/l10n.dart';
 import '../state/fit_state.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
+import '../widgets/activity_guide.dart';
 import '../widgets/dialogs.dart';
 import '../widgets/glass.dart';
 import '../widgets/ui_kit.dart';
+import 'places_screen.dart';
 
 class ToolDetailScreen extends StatelessWidget {
   const ToolDetailScreen({super.key, this.embedded = false});
@@ -27,7 +31,7 @@ class ToolDetailScreen extends StatelessWidget {
             child: Text(meta.$1, style: AppTheme.f(19, weight: FontWeight.w800, color: gc.text)),
           )
         else
-          ScreenHeader(title: meta.$1, onBack: fit.closeTool, titleSize: 21),
+          ScreenHeader(title: meta.$1, onBack: fit.closeTool),
         SizedBox(height: embedded ? 14 : 20),
         Container(
           padding: const EdgeInsets.fromLTRB(22, 24, 22, 24),
@@ -99,7 +103,7 @@ class ToolDetailScreen extends StatelessWidget {
       case 'cal':
         return (t.toolTitle('cal'), '${fit.tdee} kcal', t.toolResultHint('cal'));
       case 'bf':
-        return (t.toolTitle('bf'), '${fmt(fit.bfVal)}%', t.toolResultHint('bf'));
+        return (t.toolTitle('bf'), '${fmt(fit.bfVal)}\u00A0%', t.toolResultHint('bf'));
       case 'plate':
         return (t.toolTitle('plate'), ltr('${fit.weightValue(fit.plateTarget)} ${fit.units}'), t.toolResultHint('plate'));
       case 'warmup':
@@ -130,7 +134,7 @@ class ToolDetailScreen extends StatelessWidget {
           const SizedBox(height: 10),
           ToolRow(label: t.repsPerformed, control: StepperControl(value: '${fit.rmReps}', minWidth: 40, onDec: () => fit.bumpRmReps(-1), onInc: () => fit.bumpRmReps(1), onEdit: () => _editNumber(context, title: t.repsPerformed, current: fit.rmReps.toDouble(), decimal: false, apply: (v) => fit.bumpRmReps(v.round() - fit.rmReps)))),
           const SizedBox(height: 10),
-          ToolRow(label: t.rmPercent, control: StepperControl(value: '${fit.rmPct}%', minWidth: 52, onDec: () => fit.bumpRmPct(-1), onInc: () => fit.bumpRmPct(1), onEdit: () => _editNumber(context, title: t.rmPercent, current: fit.rmPct.toDouble(), decimal: false, apply: (v) => fit.bumpRmPct(v.round() - fit.rmPct)))),
+          ToolRow(label: t.rmPercent, control: StepperControl(value: '${fit.rmPct}\u00A0%', minWidth: 52, onDec: () => fit.bumpRmPct(-1), onInc: () => fit.bumpRmPct(1), onEdit: () => _editNumber(context, title: t.rmPercent, current: fit.rmPct.toDouble(), decimal: false, apply: (v) => fit.bumpRmPct(v.round() - fit.rmPct)))),
           const SizedBox(height: 10),
           _rmPctCard(context, gc),
         ];
@@ -188,13 +192,13 @@ class ToolDetailScreen extends StatelessWidget {
           const SizedBox(height: 10),
           _barWeightCard(context, gc),
           const SizedBox(height: 10),
-          _perSideCard(gc),
+          _perSideCard(context, gc),
         ];
       case 'warmup':
         return [
           ToolRow(label: t.workingWeight, control: StepperControl(value: ltr('${fit.weightValue(fit.warmupTarget)} ${fit.units}'), onDec: () => fit.bumpWarmupTarget(-fit.fromDisplayWeight(fit.weightStep)), onInc: () => fit.bumpWarmupTarget(fit.fromDisplayWeight(fit.weightStep)), onEdit: () => _editNumber(context, title: t.workingWeight, current: fit.toDisplayWeight(fit.warmupTarget), decimal: true, apply: (v) => fit.bumpWarmupTarget(fit.fromDisplayWeight(v) - fit.warmupTarget)))),
           const SizedBox(height: 10),
-          _warmupCard(gc),
+          _warmupCard(context, gc),
         ];
       case 'rpe':
         final step = fit.fromDisplayWeight(fit.weightStep);
@@ -233,6 +237,12 @@ class ToolDetailScreen extends StatelessWidget {
           lift(t.dotsSquat, fit.dotsSquat, fit.bumpDotsSquat),
           lift(t.dotsBench, fit.dotsBench, fit.bumpDotsBench),
           lift(t.dotsDeadlift, fit.dotsDeadlift, fit.bumpDotsDeadlift),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: fit.liftsDiffer ? _trainedCard(gc) : const SizedBox(width: double.infinity),
+          ),
           _note(gc, '${t.dotsTotalLine(fit.weightLabel(fit.dotsTotal))}\n${id == 'wilks' ? t.wilksExplain : t.dotsExplain}'),
         ];
       case 'ffmi':
@@ -246,7 +256,7 @@ class ToolDetailScreen extends StatelessWidget {
           ),
           ToolRow(label: t.heightLabel, control: StepperControl(value: fit.heightLabel(fit.ffmiHeight), onDec: () => fit.bumpFfmiHeight(-fit.heightStep), onInc: () => fit.bumpFfmiHeight(fit.heightStep), onEdit: () => _editNumber(context, title: t.heightLabel, current: fit.toDisplayCm(fit.ffmiHeight), decimal: true, apply: (v) => fit.bumpFfmiHeight(fit.fromDisplayCm(v) - fit.ffmiHeight)))),
           ToolRow(label: t.weightLabel, control: StepperControl(value: ltr('${fit.weightValue(fit.ffmiWeight)} ${fit.units}'), onDec: () => fit.bumpFfmiWeight(-fit.fromDisplayWeight(fit.isLb ? 1 : 0.5)), onInc: () => fit.bumpFfmiWeight(fit.fromDisplayWeight(fit.isLb ? 1 : 0.5)), onEdit: () => _editNumber(context, title: t.weightLabel, current: fit.toDisplayWeight(fit.ffmiWeight), decimal: true, apply: (v) => fit.bumpFfmiWeight(fit.fromDisplayWeight(v) - fit.ffmiWeight)))),
-          ToolRow(label: t.ffmiBodyFat, control: StepperControl(value: '${fmt(fit.ffmiBf)}%', minWidth: 52, onDec: () => fit.bumpFfmiBf(-0.5), onInc: () => fit.bumpFfmiBf(0.5), onEdit: () => _editNumber(context, title: t.ffmiBodyFat, current: fit.ffmiBf, decimal: true, apply: (v) => fit.bumpFfmiBf(v - fit.ffmiBf)))),
+          ToolRow(label: t.ffmiBodyFat, control: StepperControl(value: '${fmt(fit.ffmiBf)}\u00A0%', minWidth: 52, onDec: () => fit.bumpFfmiBf(-0.5), onInc: () => fit.bumpFfmiBf(0.5), onEdit: () => _editNumber(context, title: t.ffmiBodyFat, current: fit.ffmiBf, decimal: true, apply: (v) => fit.bumpFfmiBf(v - fit.ffmiBf)))),
           _note(gc, '${t.ffmiLeanLine(fit.weightLabel(fit.ffmiLean))}\n${t.ffmiExplain}'),
         ];
       case 'protein':
@@ -275,8 +285,7 @@ class ToolDetailScreen extends StatelessWidget {
 
   Widget _sectionLabel(GymColors gc, String label) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
-        child: Text(label.toUpperCase(),
-            style: AppTheme.f(10.5, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
+        child: SectionLabel(label),
       );
 
   Widget _note(GymColors gc, String text) => Padding(
@@ -293,6 +302,45 @@ class ToolDetailScreen extends StatelessWidget {
   }) async {
     final parsed = await askNumber(context, title: title, initial: fmt(current), decimal: decimal);
     if (parsed != null) apply(parsed);
+  }
+
+  Widget _trainedCard(GymColors gc) {
+    final found = fit.trainedLifts.nonNulls.toList();
+    return SoftCard(
+      radius: 22,
+      borderColor: Colors.transparent,
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SectionLabel(t.dotsFromWorkouts),
+        const SizedBox(height: 8),
+        for (final l in found)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(children: [
+              Expanded(
+                child: Text(t.catalogName(l.id, fit.exerciseById(l.id)?.name ?? ''),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.f(13.5, weight: FontWeight.w500, color: gc.textSecondary)),
+              ),
+              const SizedBox(width: 12),
+              Text(ltr('${fit.weightValue(l.kg)} ${fit.units}'),
+                  style: AppTheme.f(14, weight: FontWeight.w700, color: gc.text)),
+            ]),
+          ),
+        const SizedBox(height: 12),
+        PrimaryButton(
+          label: t.dotsUseLifts,
+          height: 44,
+          bg: gc.bgRaised2,
+          fg: gc.text,
+          onTap: () {
+            HapticFeedback.lightImpact();
+            fit.useTrainedLifts();
+          },
+        ),
+      ]),
+    );
   }
 
   Widget _activityCard(GymColors gc) {
@@ -316,7 +364,7 @@ class ToolDetailScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(t.activityLevel, style: AppTheme.f(13, weight: FontWeight.w600, color: gc.textSecondary)),
+          SectionLabel(t.activityLevel),
           const SizedBox(height: 10),
           Wrap(spacing: 6, runSpacing: 6, children: [
             pill(t.activityName('Sedentary'), 1.2),
@@ -324,6 +372,7 @@ class ToolDetailScreen extends StatelessWidget {
             pill(t.activityName('Moderate'), 1.55),
             pill(t.activityName('Active'), 1.725),
           ]),
+          ActivityGuide(value: fit.calActivity, onPick: fit.setCalActivity),
         ],
       ),
     );
@@ -336,18 +385,18 @@ class ToolDetailScreen extends StatelessWidget {
             borderColor: Colors.transparent,
             padding: const EdgeInsets.all(12),
             child: Column(children: [
-              Text(label, style: AppTheme.f(10, weight: FontWeight.w600, color: gc.textSecondary)),
+              FitText(sentenceCase(label), style: AppTheme.f(12, weight: FontWeight.w600, color: gc.textSecondary)),
               const SizedBox(height: 4),
               Text(value, style: AppTheme.f(16, weight: FontWeight.w700, color: gc.text)),
             ]),
           ),
         );
     return Row(children: [
-      card(t.macroProtein, '${fit.calProtein}g'),
+      card(t.macroProtein, '${fit.calProtein}\u00A0g'),
       const SizedBox(width: 10),
-      card(t.macroCarbs, '${fit.calCarbs}g'),
+      card(t.macroCarbs, '${fit.calCarbs}\u00A0g'),
       const SizedBox(width: 10),
-      card(t.macroFat, '${fit.calFat}g'),
+      card(t.macroFat, '${fit.calFat}\u00A0g'),
     ]);
   }
 
@@ -355,7 +404,8 @@ class ToolDetailScreen extends StatelessWidget {
     final current = fit.plateBarDisplay;
     final bars = fit.barOptions;
     final own = !bars.contains(current);
-    Widget opt(String label, bool active, VoidCallback onTap) {
+    Widget opt(String label, bool active, VoidCallback onTap, {bool edit = false}) {
+      final style = AppTheme.f(13, weight: FontWeight.w600, color: active ? gc.onEmber : gc.textSecondary);
       return Expanded(
         child: GestureDetector(
           onTap: onTap,
@@ -363,10 +413,13 @@ class ToolDetailScreen extends StatelessWidget {
             padding: const EdgeInsets.all(8),
             alignment: Alignment.center,
             decoration: BoxDecoration(color: active ? gc.ember : gc.bgRaised2, borderRadius: BorderRadius.circular(10)),
-            child: Text(label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTheme.f(13, weight: FontWeight.w600, color: active ? gc.onEmber : gc.textSecondary)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+              if (edit) ...[
+                const SizedBox(width: 4),
+                Icon(PhosphorIconsBold.pencilSimple, size: 11, color: style.color),
+              ],
+            ]),
           ),
         ),
       );
@@ -379,7 +432,7 @@ class ToolDetailScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(t.barWeight, style: AppTheme.f(13, weight: FontWeight.w600, color: gc.textSecondary)),
+          SectionLabel(t.barWeight),
           const SizedBox(height: 10),
           Row(children: [
             for (final v in bars) ...[
@@ -387,14 +440,40 @@ class ToolDetailScreen extends StatelessWidget {
               const SizedBox(width: 8),
             ],
             opt(own ? ltr('${fmt(current)} ${fit.units}') : t.custom, own,
-                () => _editNumber(context, title: t.barWeight, current: current, decimal: true, apply: fit.setPlateBar)),
+                () => _editNumber(context, title: t.barWeight, current: current, decimal: true, apply: fit.setPlateBar),
+                edit: own),
           ]),
         ],
       ),
     );
   }
 
-  Widget _perSideCard(GymColors gc) {
+  Widget _plateSource(BuildContext context, GymColors gc) {
+    final place = fit.activePlace;
+    final own = place != null && place.plates.isNotEmpty;
+    return Pressable(
+      scale: 0.98,
+      onTap: () => place == null ? fit.goPlaces() : showPlatesSheet(context, place),
+      child: Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Row(children: [
+          Icon(PhosphorIconsRegular.circlesThree, size: 16, color: gc.textTertiary),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(own ? t.platesFrom(place.name) : t.platesStandard,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary)),
+          ),
+          Text(own ? t.editEntry : t.platesSetYours, style: AppTheme.f(12.5, weight: FontWeight.w700, color: gc.accent)),
+          const SizedBox(width: 4),
+          Icon(PhosphorIconsRegular.caretRight, size: 13, color: gc.accent),
+        ]),
+      ),
+    );
+  }
+
+  Widget _perSideCard(BuildContext context, GymColors gc) {
     final rows = fit.plateBreakdown;
     final target = fit.toDisplayWeight(fit.plateTarget);
     final loadable = fit.loadableTotal(target, fit.plateBarDisplay);
@@ -405,7 +484,7 @@ class ToolDetailScreen extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(t.perSide, style: AppTheme.f(13, weight: FontWeight.w600, color: gc.textSecondary)),
+          SectionLabel(t.perSide),
           const SizedBox(height: 10),
           if (rows.isEmpty)
             Text(t.justTheBar, style: AppTheme.f(13, weight: FontWeight.w500, color: gc.textSecondary))
@@ -422,8 +501,12 @@ class ToolDetailScreen extends StatelessWidget {
                 ),
               ),
           if (loadable < target - 0.01)
-            Text(t.plateAchievable('${fmt(loadable)} ${fit.units}'),
-                style: AppTheme.f(12, weight: FontWeight.w500, color: gc.brass)),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(t.plateAchievable('${fmt(loadable)} ${fit.units}'),
+                  style: AppTheme.f(12, weight: FontWeight.w500, color: gc.brass)),
+            ),
+          _plateSource(context, gc),
         ],
       ),
     );
@@ -446,11 +529,12 @@ class ToolDetailScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(t.rmAtPercent('${fit.rmPct}%'),
+                  Text(t.rmAtPercent('${fit.rmPct}\u00A0%'),
                       style: AppTheme.f(13, weight: FontWeight.w500, color: gc.textSecondary)),
                   if (plates.isNotEmpty) ...[
                     const SizedBox(height: 3),
-                    Text(plates.map((p) => p.count == 1 ? fmt(p.weight) : '${fmt(p.weight)}×${p.count}').join(' · '),
+                    Text(
+                        '${sentenceCase(t.perSide)}: ${plates.map((p) => p.count == 1 ? fmt(p.weight) : '${fmt(p.weight)}×${p.count}').join(' · ')}',
                         style: AppTheme.f(11.5, weight: FontWeight.w500, color: gc.textTertiary)),
                   ],
                 ],
@@ -464,29 +548,125 @@ class ToolDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _warmupCard(GymColors gc) {
+  Widget _warmupCard(BuildContext context, GymColors gc) {
     final sets = fit.warmupSets;
     return SoftCard(
       radius: 22,
       borderColor: Colors.transparent,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
       child: Column(
         children: [
           for (int i = 0; i < sets.length; i++)
-            Container(
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              decoration: BoxDecoration(
-                border: i < sets.length - 1 ? Border(bottom: BorderSide(color: gc.border)) : null,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('${sets[i].pct} · ${t.repCount(sets[i].reps)}', style: AppTheme.f(13, weight: FontWeight.w500, color: gc.textSecondary)),
-                  Text('${fmt(sets[i].weight)} ${fit.units}', style: AppTheme.f(15, weight: FontWeight.w700, color: gc.text)),
-                ],
+            Pressable(
+              scale: 0.98,
+              onTap: () => _editRampStep(context, i),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                decoration: BoxDecoration(
+                  border: i < sets.length - 1 ? Border(bottom: BorderSide(color: gc.border.withValues(alpha: 0.6))) : null,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Row(children: [
+                        Flexible(
+                          child: Text('${sets[i].pct} · ${t.repCount(sets[i].reps)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTheme.f(13, weight: FontWeight.w500, color: gc.textSecondary)),
+                        ),
+                        const SizedBox(width: 6),
+                        Icon(PhosphorIconsRegular.pencilSimple, size: 12, color: gc.textTertiary),
+                      ]),
+                    ),
+                    const SizedBox(width: 10),
+                    Text('${fmt(sets[i].weight)} ${fit.units}', style: AppTheme.f(15, weight: FontWeight.w700, color: gc.text)),
+                  ],
+                ),
               ),
             ),
+          if (fit.warmupRamp.length < 6 && fit.warmupRamp.last.$1 < 95)
+            Pressable(
+              scale: 0.98,
+              onTap: fit.addRampStep,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Row(children: [
+                  Icon(PhosphorIconsBold.plus, size: 12, color: gc.accent),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(t.rampAdd,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.f(13, weight: FontWeight.w700, color: gc.accent)),
+                  ),
+                ]),
+              ),
+            ),
+          const SizedBox(height: 6),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(PhosphorIconsRegular.flame, size: 15, color: gc.textTertiary),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(t.rampUsed,
+                  style: AppTheme.f(12, weight: FontWeight.w500, color: gc.textTertiary, height: 1.3)),
+            ),
+          ]),
         ],
+      ),
+    );
+  }
+
+  void _editRampStep(BuildContext context, int i) {
+    showAppSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (sheet) => AnimatedBuilder(
+        animation: fit,
+        builder: (sheet, _) {
+          if (i >= fit.warmupRamp.length) return const SizedBox.shrink();
+          final step = fit.warmupRamp[i];
+          return AppSheet(children: [
+            SheetTitle(t.rampStep(i + 1)),
+            const SizedBox(height: 16),
+            ToolRow(
+                label: t.rampPct,
+                control: StepperControl(
+                    value: '${step.$1} %',
+                    onDec: () => fit.setRampStep(i, pct: step.$1 - 5),
+                    onInc: () => fit.setRampStep(i, pct: step.$1 + 5))),
+            const SizedBox(height: 10),
+            ToolRow(
+                label: t.rampReps,
+                control: StepperControl(
+                    value: '${step.$2}',
+                    onDec: () => fit.setRampStep(i, reps: step.$2 - 1),
+                    onInc: () => fit.setRampStep(i, reps: step.$2 + 1))),
+            if (fit.warmupRamp.length > 1) ...[
+              const SizedBox(height: 16),
+              GhostButton(
+                label: t.rampRemove,
+                icon: PhosphorIconsRegular.trash,
+                onTap: () {
+                  Navigator.of(sheet).pop();
+                  fit.removeRampStep(i);
+                },
+              ),
+            ],
+            if (fit.customRamp) ...[
+              const SizedBox(height: 10),
+              GhostButton(
+                label: t.rampReset,
+                icon: PhosphorIconsRegular.arrowCounterClockwise,
+                onTap: () {
+                  Navigator.of(sheet).pop();
+                  fit.resetRamp();
+                },
+              ),
+            ],
+          ]);
+        },
       ),
     );
   }
@@ -498,27 +678,20 @@ void showPlateSheet(BuildContext context, double displayTarget, {double? startBa
   showAppSheet<void>(
     context: context,
     backgroundColor: Colors.transparent,
+    isScrollControlled: true,
     builder: (sheet) => StatefulBuilder(
       builder: (sheet, setSheet) {
         final rows = fit.platesPerSide(displayTarget, bar);
         final loadable = fit.loadableTotal(displayTarget, bar);
-        return Container(
-          padding: sheetPad(sheet),
-          decoration: sheetDecoration(gc),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        return AppSheet(
             children: [
-              const SheetHandle(),
-              const SizedBox(height: 16),
               SheetTitle(t.toolTitle('plate')),
               const SizedBox(height: 4),
               Text('${fmt(displayTarget)} ${fit.units}',
                   textAlign: TextAlign.center,
                   style: AppTheme.f(30, weight: FontWeight.w700, color: gc.ember)),
               const SizedBox(height: 18),
-              Text(t.barWeight,
-                  style: AppTheme.f(10, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.5)),
+              SectionLabel(t.barWeight),
               const SizedBox(height: 8),
               Row(children: [
                 for (final option in fit.barOptions) ...[
@@ -534,8 +707,7 @@ void showPlateSheet(BuildContext context, double displayTarget, {double? startBa
                 }),
               ]),
               const SizedBox(height: 18),
-              Text(t.perSide,
-                  style: AppTheme.f(10, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.5)),
+              SectionLabel(t.perSide),
               const SizedBox(height: 10),
               if (rows.isEmpty)
                 Text(t.justTheBar, style: AppTheme.f(13, weight: FontWeight.w500, color: gc.textSecondary))
@@ -560,7 +732,6 @@ void showPlateSheet(BuildContext context, double displayTarget, {double? startBa
               const SizedBox(height: 18),
               PrimaryButton(label: t.done, onTap: () => Navigator.of(sheet).pop()),
             ],
-          ),
         );
       },
     ),

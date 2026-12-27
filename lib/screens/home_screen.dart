@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'history_screen.dart';
 import '../widgets/body_map.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -20,12 +21,15 @@ import '../widgets/glass.dart';
 import '../widgets/home_folder.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/recovery_art.dart';
+import 'routes_screen.dart';
 import '../widgets/routine_folder.dart';
 import '../widgets/scroll_away.dart';
 import '../widgets/steps_card.dart';
 
 import '../widgets/svg_icon.dart';
 import '../widgets/ui_kit.dart';
+import '../widgets/snow.dart';
+import '../widgets/year_card.dart';
 import 'progress_screen.dart';
 import 'routines_screen.dart';
 import 'start_sheet.dart';
@@ -44,17 +48,15 @@ class HomeScreen extends StatelessWidget {
       id: 'home',
       child: SafeArea(
       bottom: false,
-      child: SingleChildScrollView(
+      child: ListView(
         key: const PageStorageKey('home'),
         clipBehavior: Clip.none,
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 116),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: riseAll([
+        children: riseAll([
             _topBar(gc),
             const SizedBox(height: 20),
             if (fit.showFocus || fit.todayRoutine?.exerciseIds.isNotEmpty == true) ...[
-              ScrollAway(radius: 26, child: _hero(context, gc)),
+              ScrollAway(radius: 26, child: _cap(_hero(context, gc), 9, radius: 26, from: 0.5, depth: 0.9)),
               const SizedBox(height: 14),
             ],
             if (fit.photoDue) ...[
@@ -63,7 +65,6 @@ class HomeScreen extends StatelessWidget {
             ],
             ..._homeBlocks(context, gc, routines, recommended),
           ]),
-        ),
       ),
       ),
     );
@@ -75,7 +76,7 @@ class HomeScreen extends StatelessWidget {
     Widget one(List<Widget> b) =>
         b.length == 1 ? b.single : Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: b);
     final year = fit.heatmapYear;
-    const slots = {'weekdays': 1, 'routines': 1, 'folders': 0, 'week': 2, 'nutrition': 2, 'steps': 2, 'activity': 2, 'recovery': 2};
+    const slots = {'weekdays': 1, 'routines': 1, 'folders': 0, 'week': 2, 'nutrition': 2, 'steps': 2, 'activity': 2, 'recovery': 2, 'routes': 2};
     final hero = fit.showFocus || fit.todayRoutine?.exerciseIds.isNotEmpty == true;
     bool shown(String id) => blocks[id]?.isNotEmpty ?? false;
     final fixed = hero &&
@@ -87,7 +88,7 @@ class HomeScreen extends StatelessWidget {
       tiles.add(w);
       wraps.add(wrap);
     }
-    if (hero) add(_hero(context, gc), (c) => FlowSlot(column: fixed ? 0 : null, child: c));
+    if (hero) add(_cap(_hero(context, gc), 9, radius: 26, from: 0.5, depth: 0.9), (c) => FlowSlot(column: fixed ? 0 : null, child: c));
     if (fit.photoDue) add(_photoNudge(gc), (c) => FlowSlot(column: fixed ? 0 : null, child: c));
     final ids = fixed
         ? [
@@ -165,7 +166,7 @@ class HomeScreen extends StatelessWidget {
           ? (fit.photoDue ? (card ? 14.0 : 30.0) : (card ? 0.0 : 16.0))
           : (card && (last == 'weekdays' || last == 'steps'))
               ? 14.0
-              : (id == 'nutrition' || id == 'recovery') && (last == 'folders' || last == 'nutrition')
+              : (id == 'nutrition' || id == 'recovery' || id == 'routes') && (last == 'folders' || last == 'nutrition' || last == 'recovery')
                   ? 12.0
                   : 30.0;
       out.add(SizedBox(height: gap));
@@ -175,8 +176,36 @@ class HomeScreen extends StatelessWidget {
     return out;
   }
 
+  Widget _pairedFolders() => Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: HomeFolder(
+              title: _tc(t.recoveryTitle),
+              detail: t.recoveryHomeDetail(((fit.recoveryWeek.heat + fit.recoveryWeek.cold + fit.recoveryWeek.breath) / 60).round()),
+              peek: const RecoveryPeek(compact: true),
+              badge: BetaTag(t.sectionBeta, small: true),
+              onTap: fit.goRecovery,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: HomeFolder(
+              title: _tc(t.routesBeta),
+              detail: routesHomeDetail(),
+              peek: const RoutesPeek(compact: true),
+              badge: BetaTag(t.sectionBeta, small: true),
+              onTap: fit.goRoutes,
+            ),
+          ),
+        ],
+      );
+
   Map<String, List<Widget>> _blockMap(
       BuildContext context, GymColors gc, List<Routine> routines, List<Exercise> recommended) {
+    final pair = fit.recoveryOn && fit.routesOn;
+    final order = fit.homeOrderShown;
+    final pairFirst = order.indexOf('recovery') <= order.indexOf('routes') ? 'recovery' : 'routes';
     return <String, List<Widget>>{
       'weekdays': [_away(_weekCard(context, gc))],
       'steps': [
@@ -238,6 +267,7 @@ class HomeScreen extends StatelessWidget {
                 child: ListView.separated(
                   key: const PageStorageKey('home-recommended'),
                   scrollDirection: Axis.horizontal,
+                  clipBehavior: Clip.none,
                   itemCount: recommended.length,
                   separatorBuilder: (_, _) => const SizedBox(width: 12),
                   itemBuilder: (_, i) => _recCard(gc, recommended[i]),
@@ -284,13 +314,13 @@ class HomeScreen extends StatelessWidget {
                 title: _tc(t.nutrition),
                 detail: _nutritionDetail,
                 peek: const NutritionPeek(),
-                badge: BetaTag(t.sectionBeta, small: true),
                 onTap: fit.goNutrition,
               ),
             ],
       ],
       'recovery': [
-            if (fit.recoveryOn)
+            if (pair && pairFirst == 'recovery') _pairedFolders()
+            else if (fit.recoveryOn && !pair)
               HomeFolder(
                 title: _tc(t.recoveryTitle),
                 detail: fit.recoveryWeek.sessions == 0
@@ -299,6 +329,17 @@ class HomeScreen extends StatelessWidget {
                 peek: const RecoveryPeek(),
                 badge: BetaTag(t.sectionBeta, small: true),
                 onTap: fit.goRecovery,
+              ),
+      ],
+      'routes': [
+            if (pair && pairFirst == 'routes') _pairedFolders()
+            else if (fit.routesOn && !pair)
+              HomeFolder(
+                title: _tc(t.routesBeta),
+                detail: routesHomeDetail(),
+                peek: const RoutesPeek(),
+                badge: BetaTag(t.sectionBeta, small: true),
+                onTap: fit.goRoutes,
               ),
       ],
     };
@@ -320,20 +361,20 @@ class HomeScreen extends StatelessWidget {
 
   Widget _topBar(GymColors gc) {
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(t.today.toUpperCase(),
+              Text(_todayLabel().toUpperCase(),
                   style: AppTheme.f(10.5,
                       weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
               const SizedBox(height: 3),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: AlignmentDirectional.centerStart,
-                child: Text(t.longDate(DateTime.now()),
+                child: Text(t.longDate(todayDate()),
                     maxLines: 1,
                     style: AppTheme.f(30, weight: FontWeight.w800, color: gc.text, letterSpacing: -0.8, height: 1.1)),
               ),
@@ -341,11 +382,15 @@ class HomeScreen extends StatelessWidget {
           ),
         ),
         const SizedBox(width: 12),
+        if (yearPillYear() case final year?) ...[
+          YearPill(year: year),
+          const SizedBox(width: 10),
+        ],
         LiquidGlassBox(
           radius: 100,
           interactive: true,
           onTap: fit.goProgress,
-          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -360,10 +405,23 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
+  String _todayLabel() {
+    if (!fit.festive) return t.today;
+    final d = seasonNow();
+    return switch ((d.month, d.day)) {
+      (12, 24) => t.festiveEve,
+      (12, 25) => t.festiveChristmas,
+      (12, 31) => t.festiveNewYearsEve,
+      (1, 1) => t.festiveNewYear,
+      (1, 6) => t.festiveKings,
+      _ => t.today,
+    };
+  }
+
   String _tc(String s) => titleCase(s);
 
   String get _nutritionDetail {
-    final now = DateTime.now();
+    final now = todayDate();
     final total = fit.totalOn(now);
     final water = fit.waterOn(now);
     if (total.isEmpty && water == 0) return t.nutritionHomeEmpty;
@@ -380,9 +438,12 @@ class HomeScreen extends StatelessWidget {
           height: 30,
           child: Row(
             children: [
-              Text(titleCase(title),
-                  style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 0)),
-              const Spacer(),
+              Expanded(
+                child: Text(titleCase(title),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.f(13, weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 0)),
+              ),
               if (onMore != null)
                 Container(
                   height: 28,
@@ -400,7 +461,7 @@ class HomeScreen extends StatelessWidget {
 
   Widget _hero(BuildContext context, GymColors gc) {
     final resting = fit.restingToday;
-    final next = resting && !fit.rotating ? fit.nextPlannedAfter(DateTime.now()) : null;
+    final next = resting && !fit.rotating ? fit.nextPlannedAfter(todayDate()) : null;
     final rest = !resting ? null : next?.routine ?? fit.rotationUpcoming;
     final routine = fit.rotating ? rest ?? fit.todayRoutine : fit.todayRoutine;
     final focus = fit.suggestedFocus;
@@ -414,9 +475,11 @@ class HomeScreen extends StatelessWidget {
         ? t.restDayShort
         : isRoutine
             ? fit.routineTitle(routine)
-            : focus.title;
-    final today = fit.routinesOn(DateTime.now());
-    final done = rest == null && isRoutine && fit.pendingRoutinesOn(DateTime.now()).isEmpty;
+            : titleCase(focus.title);
+    final today = fit.routinesOn(todayDate());
+    final done = rest == null && isRoutine && fit.pendingRoutinesOn(todayDate()).isEmpty;
+    final logged = done ? fit.sessionsOn(todayDate()) : const <LoggedSession>[];
+    final doneSession = logged.where((s) => s.routineId == routine!.id).firstOrNull ?? logged.firstOrNull;
     final subtitle = rest != null
         ? [
             t.rotationRestUpNext(fit.routineTitle(rest)),
@@ -439,7 +502,7 @@ class HomeScreen extends StatelessWidget {
             ? '${focus.subtitle} · ${t.exerciseCount(fit.getFilteredExercises(focus.muscles).length)}'
             : t.firstSessionHint);
 
-    return ClipRRect(
+    final card = ClipRRect(
       borderRadius: BorderRadius.circular(26),
       child: Container(
         decoration: BoxDecoration(
@@ -494,9 +557,13 @@ class HomeScreen extends StatelessWidget {
                       Icon(PhosphorIconsFill.bed, size: 14, color: gc.sage),
                       const SizedBox(width: 7),
                     ],
-                    Text(label.toUpperCase(),
-                        style: AppTheme.f(10.5,
-                            weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
+                    Flexible(
+                      child: Text(label.toUpperCase(),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTheme.f(10.5,
+                              weight: FontWeight.w700, color: gc.textTertiary, letterSpacing: 1.4)),
+                    ),
                   ]),
                   const SizedBox(height: 9),
                   Padding(
@@ -508,7 +575,9 @@ class HomeScreen extends StatelessWidget {
                             weight: FontWeight.w800, color: gc.text, height: 1.1)),
                   ),
                   const SizedBox(height: 7),
-                  Row(children: [
+                  Padding(
+                    padding: EdgeInsets.only(right: isRoutine && rest == null ? 0 : 84),
+                    child: Row(children: [
                     if (isRoutine && rest == null && fit.showMiniBody) ...[
                       MiniBody(sets: fit.routineMuscleSets(routine), height: 38),
                       const SizedBox(width: 10),
@@ -519,7 +588,12 @@ class HomeScreen extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: AppTheme.f(13, weight: FontWeight.w500, color: gc.textSecondary)),
                     ),
+                    if (doneSession != null) ...[
+                      const SizedBox(width: 4),
+                      Icon(PhosphorIconsBold.caretRight, size: 12, color: gc.textTertiary),
+                    ],
                   ]),
+                  ),
                   const SizedBox(height: 18),
                   Row(children: [
                     Expanded(
@@ -556,43 +630,47 @@ class HomeScreen extends StatelessWidget {
         ),
       ),
     );
+    if (doneSession == null) return card;
+    return Pressable(scale: 0.98, onTap: () => fit.openWorkout(doneSession), child: card);
   }
 
   Widget _weekCard(BuildContext context, GymColors gc) {
-    return SoftCard(
+    final card = SoftCard(
       radius: 22,
       borderColor: Colors.transparent,
-      padding: const EdgeInsets.fromLTRB(14, 16, 14, 16),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [for (int i = 0; i < 7; i++) _weekDay(context, gc, i)],
-      ),
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      child: _WeekPager(day: (context, date) => _weekDay(context, gc, date)),
     );
+    return _cap(card, 3);
   }
 
-  Widget _weekDay(BuildContext context, GymColors gc, int i) {
-    final done = fit.isDayDone(i) && !fit.isDayPartial(i);
-    final isToday = i == fit.todayIndex;
-    final isFuture = i > fit.todayIndex;
-    final date = fit.dateForWeekday(i);
+  Widget _cap(Widget child, int seed, {double radius = 22, double from = 0, double to = 1, double depth = 1}) =>
+      fit.festive ? SnowCap(seed: seed, radius: radius, from: from, to: to, depth: depth, child: child) : child;
+
+  Widget _weekDay(BuildContext context, GymColors gc, DateTime date) {
+    final today = todayDate();
+    final done = fit.isDateDone(date) && !fit.isDatePartial(date);
+    final isToday = date == today;
+    final isFuture = date.isAfter(today);
+    final past = date.isBefore(fit.weekStartDate);
     final off = fit.dayOffOn(date);
-    final session = fit.isSessionDay(i);
+    final session = fit.isSessionDate(date);
 
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: session
           ? () => showDaySheet(context, date)
           : isToday && off == null
-              ? () => fit.toggleCheckin(i)
-              : fit.isCheckedIn(date)
-                  ? () => fit.toggleCheckin(i)
+              ? () => fit.setCheckedIn(date, !fit.isCheckedIn(date))
+              : fit.isCheckedIn(date) && !past
+                  ? () => fit.setCheckedIn(date, false)
                   : () => showDayOffSheet(context, date),
       onLongPress: session ? null : () => showDayOffSheet(context, date),
       child: Opacity(
         opacity: isFuture ? 0.5 : 1,
         child: Column(
           children: [
-            Text(t.weekdayInitial(fit.weekdayAt(i)),
+            Text(t.weekdayInitial(date.weekday),
                 style: AppTheme.f(10,
                     weight: FontWeight.w700,
                     color: isToday ? gc.text : gc.textTertiary,
@@ -614,7 +692,15 @@ class HomeScreen extends StatelessWidget {
                       ? Icon(dayOffIcon(off), size: 15, color: gc.textSecondary)
                       : fit.restOn(date)
                           ? Icon(PhosphorIconsFill.bed, size: 14, color: gc.sage)
-                          : null,
+                          : past
+                              ? Center(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text('${date.day}',
+                                        style: AppTheme.f(12, weight: FontWeight.w700, color: gc.textTertiary)),
+                                  ),
+                                )
+                              : null,
             ),
           ],
         ),
@@ -623,6 +709,10 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _weekStats(BuildContext context, GymColors gc) {
+    return _cap(_weekStatsCard(context, gc), 5, to: 0.42, depth: 0.85);
+  }
+
+  Widget _weekStatsCard(BuildContext context, GymColors gc) {
     return SoftCard(
       radius: 22,
       borderColor: Colors.transparent,
@@ -765,14 +855,8 @@ void showWeeklyGoalSheet(BuildContext context) {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SheetHandle(),
-            const SizedBox(height: 20),
-            Text(t.weeklyGoal,
-                textAlign: TextAlign.center,
-                style: AppTheme.f(19, color: gc.text)),
-            const SizedBox(height: 6),
-            Text(t.sessionsLogged(fit.sessionsThisWeek),
-                textAlign: TextAlign.center,
-                style: AppTheme.f(12.5, weight: FontWeight.w500, color: gc.textSecondary)),
+            const SizedBox(height: 16),
+            SheetTitle(titleCase(t.weeklyGoal), subtitle: t.sessionsLogged(fit.sessionsThisWeek)),
             const SizedBox(height: 20),
             Center(
               child: StepperControl(
@@ -795,3 +879,148 @@ void showWeeklyGoalSheet(BuildContext context) {
   );
 }
 
+class _WeekPager extends StatefulWidget {
+  const _WeekPager({required this.day});
+
+  final Widget Function(BuildContext context, DateTime date) day;
+
+  @override
+  State<_WeekPager> createState() => _WeekPagerState();
+}
+
+class _WeekPagerState extends State<_WeekPager> {
+  final _pages = PageController();
+  final _back = ValueNotifier(0);
+  final _past = ValueNotifier(false);
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    _back.dispose();
+    _past.dispose();
+    super.dispose();
+  }
+
+  bool _settled(ScrollEndNotification _) {
+    _past.value = (_pages.page ?? 0).round() > 0;
+    return false;
+  }
+
+  void _go(int page) => _pages.animateToPage(page, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+
+  Widget _arrow(GymColors gc, bool older) => Semantics(
+        button: true,
+        label: older ? t.weekOlder : t.weekNewer,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _go(_back.value + (older ? 1 : -1)),
+          child: SizedBox(
+            width: 22,
+            height: 44,
+            child: Align(
+              alignment: older ? AlignmentDirectional.centerStart : AlignmentDirectional.centerEnd,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Icon(older ? PhosphorIconsBold.caretLeft : PhosphorIconsBold.caretRight,
+                    size: 10, color: gc.textTertiary),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  Widget _shown(bool Function(int back) when, Widget child) => ValueListenableBuilder<int>(
+        valueListenable: _back,
+        child: child,
+        builder: (context, back, child) => when(back) ? child! : const SizedBox(),
+      );
+
+  Widget _range(GymColors gc) {
+    final start = shiftDays(fit.weekStartDate, -7 * _back.value);
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: !_past.value
+          ? const SizedBox(width: double.infinity)
+          : Padding(
+              padding: const EdgeInsetsDirectional.fromSTEB(20, 0, 12, 10),
+              child: Row(children: [
+                Expanded(
+                  child: Text('${t.shortDate(start)} – ${t.shortDate(shiftDays(start, 6))}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.f(13.5, weight: FontWeight.w700, color: gc.text)),
+                ),
+                const SizedBox(width: 10),
+                Pill(
+                  label: t.nutritionToday,
+                  bg: gc.bgRaised2,
+                  fg: gc.text,
+                  hPad: 14,
+                  vPad: 6,
+                  fontSize: 12,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    _back.value > 2 ? _pages.jumpToPage(0) : _go(0);
+                  },
+                ),
+              ]),
+            ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gc = context.gc;
+    final weeks = fit.weeksToLookBack;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      ListenableBuilder(
+        listenable: Listenable.merge([_back, _past]),
+        builder: (context, _) => _range(gc),
+      ),
+      SizedBox(
+        height: MediaQuery.textScalerOf(context).scale(10) * 1.5 + 43,
+        child: Stack(children: [
+          NotificationListener<ScrollEndNotification>(
+            onNotification: _settled,
+            child: PageView.builder(
+            key: const ValueKey('home-weeks'),
+            controller: _pages,
+            physics: const _WeekPhysics(),
+            allowImplicitScrolling: true,
+            reverse: true,
+            itemCount: weeks + 1,
+            onPageChanged: (page) {
+              HapticFeedback.selectionClick();
+              _back.value = page;
+            },
+            itemBuilder: (context, page) {
+              final first = shiftDays(fit.weekStartDate, -7 * page);
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [for (var i = 0; i < 7; i++) widget.day(context, shiftDays(first, i))],
+                ),
+              );
+            },
+            ),
+          ),
+          PositionedDirectional(start: 0, bottom: -1.5, child: _shown((back) => back < weeks, _arrow(gc, true))),
+          PositionedDirectional(end: 0, bottom: -1.5, child: _shown((back) => back > 0, _arrow(gc, false))),
+        ]),
+      ),
+    ]);
+  }
+}
+
+class _WeekPhysics extends PageScrollPhysics {
+  const _WeekPhysics({super.parent});
+
+  @override
+  _WeekPhysics applyTo(ScrollPhysics? ancestor) => _WeekPhysics(parent: buildParent(ancestor));
+
+  @override
+  SpringDescription get spring => SpringDescription.withDampingRatio(mass: 0.5, stiffness: 320, ratio: 1);
+}

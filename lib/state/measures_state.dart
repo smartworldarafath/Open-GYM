@@ -108,15 +108,19 @@ mixin MeasuresState on FitCore {
     return h.isEmpty ? null : h.first;
   }
 
-  double? measureChange(String key) {
+  double? measureChange(String key, {int days = 0}) {
     if (isPressure(key)) return null;
-    final h = measureHistory(key);
-    if (h.length < 2) return null;
-    return _round1(toDisplayMeasure(key, h.first.value) - toDisplayMeasure(key, h[1].value));
+    final h = measureSeries(key, days: days);
+    return h.length < 2 ? null : _round1(h.last - h.first);
   }
 
-  List<double> measureSeries(String key) =>
-      measureHistory(key).reversed.map((m) => toDisplayMeasure(key, m.value)).toList();
+  List<double> measureSeries(String key, {int days = 0}) {
+    final since = days <= 0 ? null : shiftDays(todayDate(), -days);
+    return [
+      for (final m in measureHistory(key).reversed)
+        if (since == null || !m.date.isBefore(since)) toDisplayMeasure(key, m.value),
+    ];
+  }
 
   List<String> get trackedMeasures =>
       allMeasureKeys.where((k) => latestMeasure(k) != null).toList();
@@ -194,7 +198,7 @@ mixin MeasuresState on FitCore {
     for (final m in measures) {
       if (last == null || m.date.isAfter(last)) last = m.date;
     }
-    return last == null ? null : DateTime(last.year, last.month, last.day);
+    return last == null ? null : dayOf(last);
   }
 
   DateTime? get nextMeasureDue {
@@ -207,8 +211,7 @@ mixin MeasuresState on FitCore {
   int? get daysUntilMeasure {
     final due = nextMeasureDue;
     if (due == null) return null;
-    final now = DateTime.now();
-    return due.difference(DateTime(now.year, now.month, now.day)).inDays;
+    return daysBetween(todayDate(), due);
   }
 
   void setMeasureEvery(int days) {

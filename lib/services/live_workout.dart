@@ -4,20 +4,18 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../l10n/l10n.dart';
+import '../models/live_session.dart';
 import '../state/fit_state.dart';
 import '../widgets/ui_kit.dart';
 import 'host.dart';
+import 'live_channel.dart';
 
 class LiveWorkout {
   LiveWorkout._();
 
   static const _channel = MethodChannel('gymmane/live_activity');
-  static const _android = MethodChannel('gymmane/live');
-  static bool _listening = false;
+  static final _live = LiveChannel('gymmane/live');
 
-  static String _lastKey = '';
-  static bool _busy = false;
-  static bool _dirty = false;
   static int _flashes = 0;
   static DateTime? _flashAt;
 
@@ -25,25 +23,8 @@ class LiveWorkout {
 
   static Future<void> sync() async {
     if (!_supported) return;
-    if (!_listening && onAndroid) {
-      _listening = true;
-      _android.setMethodCallHandler((call) async {
-        if (call.method == 'action') _act(call.arguments as String? ?? '');
-      });
-    }
-    if (_busy) {
-      _dirty = true;
-      return;
-    }
-    _busy = true;
-    try {
-      do {
-        _dirty = false;
-        await _push();
-      } while (_dirty);
-    } finally {
-      _busy = false;
-    }
+    if (onAndroid) await _live.listen(_act, replayPending);
+    await _live.run(_push);
   }
 
   static Future<void> _push() async {
@@ -54,7 +35,7 @@ class LiveWorkout {
     }
     final ex = fit.currentExercise;
     final total = s.exercises.length;
-    final index = s.currentIndex.clamp(0, total == 0 ? 0 : total - 1);
+    final (:index, :position) = _where(s);
     final paused = fit.sessionPaused;
     final restEnd = paused ? null : s.restEndsAt;
     final resting = restEnd != null && s.restRemaining != null;
@@ -83,12 +64,7 @@ class LiveWorkout {
     final nextIdx = fit.pendingAfter(index) ?? (index + 1 < total ? index + 1 : null);
     final nextEx = nextIdx == null ? null : s.exercises[nextIdx];
     final nextName = nextEx == null ? null : t.catalogName(nextEx.id, nextEx.name);
-    var position = 0;
-    for (var i = 0; i < index; i++) {
-      position += s.exercises[i].sets.length;
-    }
     final pendingIdx = ex?.sets.indexWhere((st) => !st.done) ?? -1;
-    position += pendingIdx < 0 ? (ex?.sets.length ?? 0) : pendingIdx;
     final chip = ex == null || ex.sets.isEmpty
         ? null
         : '${pendingIdx < 0 ? ex.sets.length : pendingIdx + 1}/${ex.sets.length}';
@@ -96,7 +72,7 @@ class LiveWorkout {
     final flashing = _flashAt != null && DateTime.now().difference(_flashAt!) < const Duration(seconds: 2);
     List<(String, String)> actionsFor(bool resting) => [
           if (paused)
-            ('pause', '▶  ${t.liveResume}')
+            ('resume', '▶  ${t.liveResume}')
           else ...[
             if (resting) ...[
               ('add', '+15 s'),
@@ -114,11 +90,10 @@ class LiveWorkout {
       name, detail, index, total, resting ? restEnd.millisecondsSinceEpoch : 0, paused, position,
       actions.length, finished.join(), _flashes, paused ? fit.sessionElapsed : 0,
     ].join('|');
-    if (key == _lastKey) return;
-    _lastKey = key;
+    if (!_live.changed(key)) return;
 
-    try {
-      if (onIOS) {
+    if (onIOS) {
+      try {
         await _channel.invokeMethod<void>('update', {
           'exercise': name,
           'detail': detail,
@@ -128,38 +103,63 @@ class LiveWorkout {
           'restLabel': fit.session?.restSwitch == true ? t.switchSides : t.liveResting,
           'paused': paused,
         });
-        return;
+      } catch (e) {
+        _live.forget();
+        debugPrint('LiveWorkout no disponible: $e');
       }
-      await _android.invokeMethod<void>('update', {
-        'title': name,
-        'detail': detail,
-        'restLabel': fit.session?.restSwitch == true ? t.switchSides : t.liveResting,
-        'next': nextName == null ? null : t.liveUpNext(nextName),
-        'resting': resting,
-        'paused': paused,
-        'restEnd': resting ? restEnd.millisecondsSinceEpoch : 0,
-        'startedAt': DateTime.now().millisecondsSinceEpoch - fit.sessionElapsed * 1000,
-        'elapsed': fit.sessionElapsed,
-        'index': index,
-        'total': total,
-        'segments': [for (final e in s.exercises) e.sets.length],
-        'done': finished,
-        'progress': position,
-        'chip': paused ? '❚❚' : chip,
-        'flash': flashing ? '+15 s' : null,
-        'flashId': _flashes,
-        'channel': t.liveChannel,
-        'channelWhy': t.liveChannelWhy,
-        'actions': [
-          for (final (id, label) in actions) {'id': id, 'label': label},
-        ],
-        'afterRest': [
-          for (final (id, label) in actionsFor(false)) {'id': id, 'label': label},
-        ],
-      });
-    } catch (e) {
-      _lastKey = '';
-      debugPrint('LiveWorkout no disponible: $e');
+      return;
+    }
+    await _live.update({
+      'title': name,
+      'detail': detail,
+      'restLabel': fit.session?.restSwitch == true ? t.switchSides : t.liveResting,
+      'next': nextName == null ? null : t.liveUpNext(nextName),
+      'resting': resting,
+      'paused': paused,
+      'restEnd': resting ? restEnd.millisecondsSinceEpoch : 0,
+      'startedAt': DateTime.now().millisecondsSinceEpoch - fit.sessionElapsed * 1000,
+      'elapsed': fit.sessionElapsed,
+      'index': index,
+      'total': total,
+      'segments': [for (final e in s.exercises) e.sets.length],
+      'done': finished,
+      'progress': position,
+      'chip': paused ? '❚❚' : chip,
+      'flash': flashing ? '+15 s' : null,
+      'flashId': _flashes,
+      'channel': t.liveChannel,
+      'channelWhy': t.liveChannelWhy,
+      'actions': [
+        for (final (id, label) in actions) {'id': id, 'label': label},
+      ],
+      'afterRest': [
+        for (final (id, label) in actionsFor(false)) {'id': id, 'label': label},
+      ],
+    });
+  }
+
+  static ({int index, int position}) _where(WorkoutSession s) {
+    final total = s.exercises.length;
+    final index = s.currentIndex.clamp(0, total == 0 ? 0 : total - 1);
+    var position = 0;
+    for (var i = 0; i < index; i++) {
+      position += s.exercises[i].sets.length;
+    }
+    final sets = total == 0 ? const <SessionSet>[] : s.exercises[index].sets;
+    final pending = sets.indexWhere((st) => !st.done);
+    position += pending < 0 ? sets.length : pending;
+    return (index: index, position: position);
+  }
+
+  @visibleForTesting
+  static void replayPending(Map<String, dynamic> pending) {
+    final s = fit.session;
+    final ids = (pending['ids'] as List?)?.whereType<String>().toList() ?? const <String>[];
+    if (s == null || s.complete || ids.isEmpty) return;
+    final at = _where(s);
+    if (pending['index'] != at.index || pending['progress'] != at.position) return;
+    for (final id in ids) {
+      _act(id);
     }
   }
 
@@ -172,7 +172,9 @@ class LiveWorkout {
         final pending = ex?.sets.indexWhere((st) => !st.done) ?? -1;
         if (pending >= 0) fit.toggleSet(s.currentIndex, pending);
       case 'pause':
-        fit.toggleSessionPause();
+        if (!fit.sessionPaused) fit.toggleSessionPause();
+      case 'resume':
+        if (fit.sessionPaused) fit.toggleSessionPause();
       case 'add':
         _flashes++;
         _flashAt = DateTime.now();
@@ -188,19 +190,6 @@ class LiveWorkout {
 
   static Future<void> end() async {
     if (!_supported) return;
-    final wasShown = _lastKey.isNotEmpty;
-    _lastKey = '';
-    try {
-      if (onIOS) {
-        await _channel.invokeMethod<void>('end');
-      } else if (wasShown || !_cleared) {
-        await _android.invokeMethod<void>('end');
-      }
-      _cleared = true;
-    } catch (e) {
-      debugPrint('LiveWorkout.end falló: $e');
-    }
+    await _live.end(onIOS ? () => _channel.invokeMethod<void>('end') : null);
   }
-
-  static bool _cleared = false;
 }

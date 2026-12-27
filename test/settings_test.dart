@@ -30,6 +30,17 @@ void main() {
       expect(fit.restGlow, isFalse);
     });
 
+    test('la racha por objetivo semanal viene apagada y se recuerda', () {
+      expect(fit.streakByGoal, isFalse);
+      fit.toggleStreakByGoal();
+      fit.persistNow();
+      fit.loadFromStore();
+      expect(fit.streakByGoal, isTrue);
+      expect(fit.toJson()['streakGoal'], isTrue);
+      fit.resetAllData();
+      expect(fit.streakByGoal, isFalse);
+    });
+
     test('es un tema oscuro aparte y se recuerda', () {
       fit.setThemePref('amoled');
       expect(fit.dark, isTrue);
@@ -130,10 +141,15 @@ void main() {
       fit.loadFromStore();
       expect(fit.perfLevel, 'max');
       fit.setFine(false);
+      expect(fit.perfLevel, 'balanced');
+      fit.setHighRefresh(false);
       expect(fit.perfLevel, 'custom');
       fit.setPerfLevel('lite');
       expect((fit.blurOn, fit.fineOn, fit.highRefresh, fit.calmMotion), (false, false, false, true));
       expect(fit.perfLevel, 'lite');
+      fit.setPerfLevel('balanced');
+      expect(fit.highRefresh, isTrue, reason: '#427 Equilibrado ya no deja la pantalla a 60 Hz en móviles de 120');
+      expect(fit.perfLevel, 'balanced');
       fit.maxRefresh = 60;
       fit.setPerfLevel('max');
       fit.setHighRefresh(false);
@@ -213,6 +229,20 @@ void main() {
         }
       });
     }
+
+    test('el buscador solo ofrece las filas que se ven', () {
+      setAppLanguage('es');
+      List<String> rows() => [for (final r in const SettingsScreen().searchRows) r.$2];
+      expect(rows(), contains(t.lengthUnitsLabel));
+      if (fit.routesOn) fit.setRoutesOn(false);
+      fit.setDemoSize('off');
+      expect(rows(), isNot(contains(t.importRoute)));
+      expect(rows(), isNot(contains(t.demoLoopTitle)));
+      fit.setRoutesOn(true);
+      fit.setDemoSize('large');
+      expect(rows(), containsAll([t.importRoute, t.demoLoopTitle]));
+      setAppLanguage('en');
+    });
 
     test('se encuentra preguntando con palabras sueltas, sin tildes ni orden', () {
       setAppLanguage('es');
