@@ -185,7 +185,7 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
           return Stack(
             clipBehavior: Clip.none,
             children: [
-              if (p > 0.001) IgnorePointer(child: Opacity(opacity: p, child: blur)),
+              if (p > 0.001) IgnorePointer(child: p >= 0.999 ? blur : Opacity(opacity: p, child: blur)),
               if (p < 0.62)
                 Positioned(
                   left: 0,

@@ -765,7 +765,17 @@ class _ProfileHeader extends SliverPersistentHeaderDelegate {
             valueListenable: pull,
             builder: (_, v, child) {
               final p = (v / reach).clamp(0.0, 1.0);
-              if (p <= 0) return Opacity(opacity: 1 - gone, child: child);
+              if (p <= 0) {
+                return gone >= 0.999
+                    ? const SizedBox.shrink()
+                    : Stack(fit: StackFit.expand, children: [
+                        child!,
+                        if (gone > 0.001)
+                          IgnorePointer(
+                            child: ColoredBox(color: gc.bg.withValues(alpha: gone)),
+                          ),
+                      ]);
+              }
               final sigma = 14 * p;
               final zoomed = Transform.scale(scale: 1 + 0.35 * p, alignment: Alignment.topCenter, child: child);
               final edge = math.max(0.45 * Curves.easeOutCubic.transform(p), 0.001);
@@ -821,13 +831,15 @@ class _ProfileHeader extends SliverPersistentHeaderDelegate {
             ),
           ),
         ),
-        if (bar > 0)
+        if (bar > 0.005)
           Positioned(
             left: 0,
             right: 0,
             top: 0,
             child: IgnorePointer(
-              child: Opacity(opacity: bar, child: EdgeBlur(height: top + _bar + 28, sigma: 16, shade: 1.0, hold: 0.62)),
+              child: bar >= 0.999
+                  ? EdgeBlur(height: top + _bar + 28, sigma: 16, shade: 1.0, hold: 0.62)
+                  : Opacity(opacity: bar, child: EdgeBlur(height: top + _bar + 28, sigma: 16, shade: 1.0, hold: 0.62)),
             ),
           ),
         Positioned(
@@ -879,24 +891,28 @@ class _ProfileHeader extends SliverPersistentHeaderDelegate {
               child: IgnorePointer(ignoring: fade < 0.5, child: _editPill()),
             ),
           ),
-        Positioned(
-          left: 20,
-          right: 20,
-          top: avatarTop + _avatar + 14,
-          child: Opacity(opacity: fade, child: _full(p)),
-        ),
-        Positioned(
-          left: 72,
-          right: 72,
-          top: top + 9,
-          height: 38,
-          child: IgnorePointer(
-            child: Opacity(
-              opacity: bar,
-              child: Transform.translate(offset: Offset(0, 8 * (1 - bar)), child: Center(child: _compact(p))),
+        if (fade > 0.005)
+          Positioned(
+            left: 20,
+            right: 20,
+            top: avatarTop + _avatar + 14,
+            child: fade >= 0.999 ? _full(p) : Opacity(opacity: fade, child: _full(p)),
+          ),
+        if (bar > 0.005)
+          Positioned(
+            left: 72,
+            right: 72,
+            top: top + 9,
+            height: 38,
+            child: IgnorePointer(
+              child: bar >= 0.999
+                  ? Center(child: _compact(p))
+                  : Opacity(
+                      opacity: bar,
+                      child: Transform.translate(offset: Offset(0, 8 * (1 - bar)), child: Center(child: _compact(p))),
+                    ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -907,6 +923,7 @@ class _ProfileHeader extends SliverPersistentHeaderDelegate {
     final iconColor = isDark ? Colors.white : Color.lerp(Colors.white, gc.text, bar)!;
     return LiquidGlassCircleAction(
       size: 38,
+      blurBackdrop: bar < 0.85,
       tint: scrimAlpha > 0.01 ? Colors.black.withValues(alpha: scrimAlpha) : null,
       onTap: onTap,
       child: Icon(icon, size: 18, color: iconColor),

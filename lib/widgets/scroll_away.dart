@@ -72,25 +72,25 @@ class ScrollAwayState extends State<ScrollAway> {
       valueListenable: progress,
       child: card,
       builder: (context, p, child) {
+        if (p <= 0.001) return child!;
         final scale = 1 - widget.depth * p;
+        final op = 1 - _smooth(0.2, 0.95, p);
+        final dimmed = widget.dim <= 0
+            ? child!
+            : DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: widget.dim * p),
+                  borderRadius: BorderRadius.circular(widget.radius),
+                ),
+                child: child,
+              );
         return Transform(
           alignment: const Alignment(0, -0.3),
           transform: Matrix4.identity()
             ..translateByDouble(0, p * widget.follow * _height, 0, 1)
             ..scaleByDouble(scale, scale, 1, 1),
-          child: Opacity(
-            opacity: 1 - _smooth(0.2, 0.95, p),
-            child: widget.dim <= 0
-                ? child
-                : DecoratedBox(
-                    position: DecorationPosition.foreground,
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: widget.dim * p),
-                      borderRadius: BorderRadius.circular(widget.radius),
-                    ),
-                    child: child,
-                  ),
-          ),
+          child: op >= 0.999 ? dimmed : Opacity(opacity: op, child: dimmed),
         );
       },
     );

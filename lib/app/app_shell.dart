@@ -1218,10 +1218,10 @@ class _NavBarState extends State<_NavBar> {
                   radius: h / 2,
                   surface: LiquidGlassSurface.hybrid,
                   floating: true,
-                  useBackdropShader: true,
+                  blurBackdrop: true,
                   tint: gc.bg.computeLuminance() < 0.5
-                      ? const Color(0xFF1A1A1E).withValues(alpha: 0.24)
-                      : Colors.white.withValues(alpha: 0.34),
+                      ? const Color(0xFF1A1A1E).withValues(alpha: 0.42)
+                      : Colors.white.withValues(alpha: 0.52),
                   child: const SizedBox.expand(),
                 ),
               ),
@@ -1315,37 +1315,19 @@ class _NavBarState extends State<_NavBar> {
             child: SizedBox(
               width: _iw,
               height: height,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(begin: selected ? 1 : 0, end: selected ? 1 : 0),
-                    duration: const Duration(milliseconds: 200),
-                    curve: Curves.easeOut,
-                    builder: (context, v, _) => Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Opacity(opacity: 0.7 * (1 - v), child: Icon(icon, size: 20, color: gc.text)),
-                        Opacity(opacity: v, child: Icon(iconFill, size: 20, color: gc.text)),
-                      ],
-                    ),
+              child: Center(
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: selected ? 1 : 0, end: selected ? 1 : 0),
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOut,
+                  builder: (context, v, _) => Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Opacity(opacity: 0.72 * (1 - v), child: Icon(icon, size: 24, color: color)),
+                      Opacity(opacity: v, child: Icon(iconFill, size: 24, color: color)),
+                    ],
                   ),
-                  const SizedBox(height: 2),
-                  ExcludeSemantics(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          label,
-                          maxLines: 1,
-                          style: AppTheme.f(9.5, weight: selected ? FontWeight.w800 : FontWeight.w600, color: color)
-                              .copyWith(decoration: TextDecoration.none),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),

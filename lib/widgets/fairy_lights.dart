@@ -339,9 +339,17 @@ class _LightsPainter extends CustomPainter {
       wire.shift(const Offset(0, 2.2)),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..color = const Color(0x55000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.6),
+        ..strokeWidth = 3.8
+        ..strokeCap = StrokeCap.round
+        ..color = const Color(0x22000000),
+    );
+    canvas.drawPath(
+      wire.shift(const Offset(0, 1.8)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.0
+        ..strokeCap = StrokeCap.round
+        ..color = const Color(0x38000000),
     );
     canvas.drawPath(
       wire,

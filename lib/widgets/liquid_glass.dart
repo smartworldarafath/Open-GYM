@@ -652,6 +652,7 @@ Widget _buildGlassBody({
   bool hairline = true,
   bool floatingShadow = false,
   bool useBackdropShader = false,
+  bool blurBackdrop = false,
   EdgeInsetsGeometry? padding,
   AlignmentGeometry? alignment,
   Offset normPointer = const Offset(0.5, 0.5),
@@ -679,24 +680,27 @@ Widget _buildGlassBody({
   final localFill = resolvedTint ??
       (dark
           ? Colors.white.withValues(alpha: switch (surface) {
-              LiquidGlassSurface.clear => 0.055,
-              LiquidGlassSurface.liquid => 0.075,
-              LiquidGlassSurface.hybrid => 0.09,
-              LiquidGlassSurface.frosted => 0.13,
+              LiquidGlassSurface.clear => 0.06,
+              LiquidGlassSurface.liquid => 0.085,
+              LiquidGlassSurface.hybrid => 0.105,
+              LiquidGlassSurface.frosted => 0.145,
             })
           : Colors.white.withValues(alpha: switch (surface) {
-              LiquidGlassSurface.clear => 0.34,
-              LiquidGlassSurface.liquid => 0.42,
-              LiquidGlassSurface.hybrid => 0.56,
-              LiquidGlassSurface.frosted => 0.70,
+              LiquidGlassSurface.clear => 0.42,
+              LiquidGlassSurface.liquid => 0.52,
+              LiquidGlassSurface.hybrid => 0.68,
+              LiquidGlassSurface.frosted => 0.82,
             }));
 
-  final blurSigma = blurEffects && blur > 0
+  // Only allocate an offscreen GPU BackdropFilter on floating/overlay surfaces (dock, popups, menus, photo-backed circles).
+  // Inline scrolling pills skip per-widget framebuffer flushes so 120Hz scrolling stays locked at <8.3ms!
+  final useBlurPass = (blurBackdrop || floatingShadow) && blurEffects && blur > 0;
+  final blurSigma = useBlurPass
       ? switch (surface) {
-          LiquidGlassSurface.clear => math.min(blur, 4.0),
-          LiquidGlassSurface.liquid => math.min(blur, 6.0),
-          LiquidGlassSurface.hybrid => math.min(blur, 8.0),
-          LiquidGlassSurface.frosted => math.min(blur, 11.0),
+          LiquidGlassSurface.clear => math.min(blur, 5.0),
+          LiquidGlassSurface.liquid => math.min(blur, 7.0),
+          LiquidGlassSurface.hybrid => math.min(blur, 10.0),
+          LiquidGlassSurface.frosted => math.min(blur, 12.0),
         }
       : 0.0;
 
@@ -839,6 +843,7 @@ class LiquidGlassBox extends StatelessWidget {
     this.interactive = false,
     this.floating = false,
     this.useBackdropShader = false,
+    this.blurBackdrop = false,
     this.onTap,
     this.onLongPress,
     this.padding,
@@ -862,6 +867,8 @@ class LiquidGlassBox extends StatelessWidget {
   /// Opt-in live Snell refraction shader (`assets/shaders/liquid_glass.frag`)
   /// strictly for pinned non-scrolling surfaces (e.g. bottom `_NavBar`).
   final bool useBackdropShader;
+  /// Opt-in live Gaussian `BackdropFilter` for surfaces floating over busy imagery/cards.
+  final bool blurBackdrop;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final EdgeInsetsGeometry? padding;
@@ -891,6 +898,7 @@ class LiquidGlassBox extends StatelessWidget {
         hairline: hairline,
         floatingShadow: floating,
         useBackdropShader: useBackdropShader,
+        blurBackdrop: blurBackdrop,
         padding: padding,
         alignment: resolvedAlign,
         normPointer: normPointer,
@@ -1031,6 +1039,7 @@ class LiquidGlassCircleAction extends StatelessWidget {
     this.filled = false,
     this.label,
     this.surface = LiquidGlassSurface.hybrid,
+    this.blurBackdrop = false,
   });
 
   final Widget child;
@@ -1040,6 +1049,7 @@ class LiquidGlassCircleAction extends StatelessWidget {
   final bool filled;
   final String? label;
   final LiquidGlassSurface surface;
+  final bool blurBackdrop;
 
   @override
   Widget build(BuildContext context) {
@@ -1062,6 +1072,7 @@ class LiquidGlassCircleAction extends StatelessWidget {
           specular: true,
           meniscus: true,
           hairline: true,
+          blurBackdrop: blurBackdrop,
           normPointer: normPointer,
           glowAmount: glowAmount,
         ),

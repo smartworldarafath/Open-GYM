@@ -731,10 +731,8 @@ class _SnowPainter extends CustomPainter {
     }
     final bounds = Rect.fromLTRB(b.left, b.top - SnowController.maxPile - 2, b.right, b.top + 6);
     canvas.drawPath(
-      top.shift(Offset(0, day ? -0.4 : 1.2)),
-      Paint()
-        ..color = day ? const Color(0x59485C72) : const Color(0x33000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.6),
+      top.shift(Offset(0, day ? -0.5 : 1.3)),
+      Paint()..color = day ? const Color(0x28485C72) : const Color(0x22000000),
     );
     canvas.drawPath(
       top,
@@ -1013,10 +1011,8 @@ class _CapPainter extends CustomPainter {
     }
     if (open) close(start, h.length - 1);
     canvas.drawPath(
-      path.shift(Offset(0, day ? -0.4 : 1.4)),
-      Paint()
-        ..color = day ? const Color(0x66485C72) : const Color(0x40000000)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2),
+      path.shift(Offset(0, day ? -0.5 : 1.4)),
+      Paint()..color = day ? const Color(0x33485C72) : const Color(0x26000000),
     );
     canvas.drawPath(
       path,
@@ -1030,5 +1026,5 @@ class _CapPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_CapPainter old) => true;
+  bool shouldRepaint(_CapPainter old) => old.day != day || old.h != h;
 }

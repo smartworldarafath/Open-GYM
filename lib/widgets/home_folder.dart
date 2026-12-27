@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
@@ -55,58 +54,54 @@ class HomeFolder extends StatelessWidget {
                 top: _front,
                 child: ClipPath(
                   clipper: const _FolderClipper(tabLeft: true),
-                  child: BackdropFilter(
-                    filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                    child: CustomPaint(
-                      painter: _FrontPainter(
-                        top: Colors.white.withValues(alpha: dark ? 0.20 : 0.38),
-                        bottom: Colors.white.withValues(alpha: dark ? 0.08 : 0.18),
-                        edge: Colors.white.withValues(alpha: dark ? 0.50 : 0.80),
-                        shadow: Colors.black.withValues(alpha: dark ? 0.25 : 0.06),
-                        dark: dark,
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(13, 24, 10, 12),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(children: [
-                              Flexible(
-                                child: FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(title,
-                                      maxLines: 1,
-                                      style: AppTheme.f(15.5, weight: FontWeight.w800, color: gc.text)),
-                                ),
+                  child: CustomPaint(
+                    painter: _FrontPainter(
+                      top: Color.lerp(gc.bgRaised, Colors.white, dark ? 0.13 : 0.84)!.withValues(alpha: dark ? 0.93 : 0.94),
+                      bottom: gc.bgRaised.withValues(alpha: dark ? 0.82 : 0.88),
+                      edge: Colors.white.withValues(alpha: dark ? 0.50 : 0.80),
+                      shadow: Colors.black.withValues(alpha: dark ? 0.25 : 0.06),
+                      dark: dark,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(13, 24, 10, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(children: [
+                            Flexible(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(title,
+                                    maxLines: 1,
+                                    style: AppTheme.f(15.5, weight: FontWeight.w800, color: gc.text)),
                               ),
-                              if (badge != null) ...[const SizedBox(width: 7), badge!],
-                            ]),
-                            const Spacer(),
-                            FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Text.rich(
-                                TextSpan(children: [
-                                  for (final (i, part) in detail.split('☆').indexed) ...[
-                                    if (i > 0)
-                                      WidgetSpan(
-                                        alignment: PlaceholderAlignment.middle,
-                                        child: Icon(PhosphorIconsRegular.star, size: 11, color: gc.textSecondary),
-                                      ),
-                                    TextSpan(text: part),
-                                  ],
-                                ]),
-                                maxLines: 1,
-                                style: AppTheme.f(11, weight: FontWeight.w600, color: gc.textSecondary)),
                             ),
-                          ],
-                        ),
+                            if (badge != null) ...[const SizedBox(width: 7), badge!],
+                          ]),
+                          const Spacer(),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text.rich(
+                              TextSpan(children: [
+                                for (final (i, part) in detail.split('☆').indexed) ...[
+                                  if (i > 0)
+                                    WidgetSpan(
+                                      alignment: PlaceholderAlignment.middle,
+                                      child: Icon(PhosphorIconsRegular.star, size: 11, color: gc.textSecondary),
+                                    ),
+                                  TextSpan(text: part),
+                                ],
+                              ]),
+                              maxLines: 1,
+                              style: AppTheme.f(11, weight: FontWeight.w600, color: gc.textSecondary)),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
-
               ),
             ],
           ),
