@@ -18,7 +18,11 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.Surface
+import android.view.SurfaceView
+import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.wear.ambient.AmbientLifecycleObserver
 import io.flutter.embedding.android.FlutterActivity
@@ -484,6 +488,37 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun findSurfaceView(root: View?): SurfaceView? {
+        if (root == null) return null
+        if (root is SurfaceView) return root
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) {
+                val found = findSurfaceView(root.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
+    private fun applySurfaceFrameRate(rate: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val sv = findSurfaceView(window.decorView) ?: return
+        val surface = sv.holder?.surface ?: return
+        if (!surface.isValid) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                surface.setFrameRate(
+                    rate,
+                    Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                    Surface.CHANGE_FRAME_RATE_ALWAYS,
+                )
+            } else {
+                surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun enableMaxRefreshRate() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             try {
@@ -503,10 +538,15 @@ class MainActivity : FlutterActivity() {
                         .firstOrNull { it.physicalWidth == currentMode.physicalWidth && it.physicalHeight == currentMode.physicalHeight }
                         ?: modes.maxByOrNull { it.refreshRate }
 
-                    if (bestMode != null && window.attributes.preferredDisplayModeId != bestMode.modeId) {
+                    if (bestMode != null) {
                         val params = window.attributes
-                        params.preferredDisplayModeId = bestMode.modeId
-                        window.attributes = params
+                        if (params.preferredDisplayModeId != bestMode.modeId || params.preferredRefreshRate != bestMode.refreshRate) {
+                            params.preferredDisplayModeId = bestMode.modeId
+                            params.preferredRefreshRate = bestMode.refreshRate
+                            window.attributes = params
+                        }
+                        applySurfaceFrameRate(bestMode.refreshRate)
+                        window.decorView.post { applySurfaceFrameRate(bestMode.refreshRate) }
                     }
                 }
             } catch (_: Exception) {

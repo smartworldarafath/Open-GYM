@@ -1218,7 +1218,9 @@ class _NavBarState extends State<_NavBar> {
                   radius: h / 2,
                   surface: LiquidGlassSurface.hybrid,
                   floating: true,
-                  tint: fit.dark ? const Color(0xFF1A1A1E).withValues(alpha: 0.42) : null,
+                  tint: gc.bg.computeLuminance() < 0.5
+                      ? const Color(0xFF1A1A1E).withValues(alpha: 0.24)
+                      : Colors.white.withValues(alpha: 0.34),
                   child: const SizedBox.expand(),
                 ),
               ),
@@ -1460,18 +1462,20 @@ class _LiquidPillState extends State<_LiquidPill> with TickerProviderStateMixin 
               width: r - l + 2 * grow,
               top: inset,
               bottom: inset,
-              child: isMoving || lift > 0.06
+              child: isMoving || lift > 0.04
                   ? LiquidGlassBox(
                       radius: 100,
-                      surface: LiquidGlassSurface.liquid,
-                      floating: lift > 0.15,
-                      tint: lift > 0.1 ? null : base.withValues(alpha: (base.a * 0.55).clamp(0.0, 0.25)),
+                      surface: LiquidGlassSurface.clear,
+                      floating: true,
                       child: const SizedBox.expand(),
                     )
                   : DecoratedBox(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(100),
-                        border: Border.all(color: Colors.white.withValues(alpha: 0.14), width: 0.75),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: base.computeLuminance() > 0.5 ? 0.22 : 0.14),
+                          width: 0.75,
+                        ),
                         color: base,
                       ),
                     ),

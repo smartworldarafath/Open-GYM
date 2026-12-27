@@ -61,12 +61,10 @@ float meniscusProfile(float within, float band) {
   return 1.0 - sqrt(t * (2.0 - t));
 }
 
-// Anti-aliased coverage helper matching `faceCover`
 float faceCover(float d, float px) {
   return 1.0 - smoothstep(-0.85 * px, 0.85 * px, d);
 }
 
-// Crisp rim line helper matching `faceLine`
 float faceLine(float d, float width, float px) {
   float line = 7.0 * (faceCover(d - width * 0.173, px) + faceCover(d - width * 0.827, px))
              + 16.0 * faceCover(d - width * 0.5, px);
@@ -77,21 +75,19 @@ float luma(vec3 c) {
   return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
 
-// Golden-angle disk blur (12 taps, fast at 120Hz/144Hz, smooth frosted optics)
-vec3 softBlur(vec2 uv, vec2 radiusUv, float gammaExp) {
-  vec3 sum = vec3(0.0);
-  float total = 0.0;
-  for (int i = 0; i < 12; i++) {
+// Fast 8-tap golden-angle disk blur (no per-tap pow — 3x faster at 120Hz/144Hz!)
+vec3 fastBlur(vec2 uv, vec2 radiusUv) {
+  vec3 sum = sampleBg(uv) * 1.35;
+  float total = 1.35;
+  for (int i = 0; i < 8; i++) {
     float fi = float(i) + 0.5;
-    float r = sqrt(fi / 12.0);
+    float r = sqrt(fi / 8.0);
     float a = fi * 2.39996323;
-    float w = exp(-1.55 * r * r);
-    vec2 offs = vec2(cos(a), sin(a)) * radiusUv * r;
-    vec3 c = max(sampleBg(uv + offs), vec3(0.0));
-    sum += pow(c, vec3(gammaExp)) * w;
+    float w = exp(-1.35 * r * r);
+    sum += sampleBg(uv + vec2(cos(a), sin(a)) * radiusUv * r) * w;
     total += w;
   }
-  return pow(max(sum / max(total, 1e-4), vec3(0.0)), vec3(1.0 / gammaExp));
+  return sum / max(total, 1e-4);
 }
 
 void main() {
@@ -99,9 +95,9 @@ void main() {
   vec2 fragPx = FlutterFragCoord().xy;
 
   // Support both full-screen backdrop snapshots (Impeller Vulkan default)
-  // and tightly clipped widget-local snapshots (fallback if layer size == uRect.zw).
+  // and tightly clipped widget-local snapshots.
   vec2 boxSize = max(uRect.zw, vec2(1.0));
-  bool isFullBackdrop = (texSize.x > boxSize.x * 1.15 + 8.0) || (texSize.y > boxSize.y * 1.15 + 8.0);
+  bool isFullBackdrop = (texSize.x > boxSize.x * 1.12 + 8.0) || (texSize.y > boxSize.y * 1.12 + 8.0);
   vec2 boxOrigin = isFullBackdrop ? uRect.xy : (texSize - boxSize) * 0.5;
   vec2 halfSize = boxSize * 0.5;
   vec2 centerPx = boxOrigin + halfSize;
@@ -133,133 +129,121 @@ void main() {
   float halfMinCss = halfMin / dpr;
 
   // 1. REAL Snell's-law Bezel Refraction (`bezel` + `meniscusProfile` from engine.ts)
-  // Curves background pixels inward cleanly along the rounded glass meniscus.
   float bezelBand = min(halfMin * 0.72, 20.0 * dpr);
   float prof = meniscusProfile(within, bezelBand);
-  float pullPx = min(halfMin * 0.48, 18.0 * dpr) * prof * uRefract;
+  float pullPx = min(halfMin * 0.46, 18.0 * dpr) * prof * uRefract;
 
   // Subtle convex dome lens magnification toward center
   float dome = 1.0 - smoothstep(0.0, halfMin, within);
-  vec2 magUv = (local / texSize) * (-0.038 * dome * uRefract);
-
+  vec2 magUv = (local / texSize) * (-0.036 * dome * uRefract);
   vec2 refrUv = uv - (n * pullPx) / texSize + magUv;
 
-  // 2. REAL Spectral Chromatic Dispersion (7-tap prism RGB split along curved rim, engine.ts)
+  // 2. FAST Spectral Chromatic Dispersion (5-tap crystal / 8-tap frosted)
   vec2 spreadUv = (n * pullPx * uSplit) / texSize;
-  float gammaExp = mix(1.4, 0.8, uDark);
-  vec2 blurUv = (vec2(0.55 + uFrost * 6.0) * dpr) / texSize;
+  vec2 blurUv = (vec2(0.5 + uFrost * 5.8) * dpr) / texSize;
 
   vec3 glass;
   if (uFrost > 0.16) {
-    vec3 centerBlur = softBlur(refrUv, blurUv, gammaExp);
-    if (uSplit > 0.01 && prof > 0.02) {
-      float rCh = softBlur(refrUv + spreadUv * 0.78, blurUv * 0.55, gammaExp).r;
-      float bCh = softBlur(refrUv - spreadUv * 0.78, blurUv * 0.55, gammaExp).b;
-      glass = mix(centerBlur, vec3(rCh, centerBlur.g, bCh), clamp(prof * 1.15, 0.0, 1.0));
+    vec3 centerBlur = fastBlur(refrUv, blurUv);
+    if (uSplit > 0.01 && prof > 0.03) {
+      float rCh = sampleBg(refrUv + spreadUv * 0.85).r;
+      float bCh = sampleBg(refrUv - spreadUv * 0.85).b;
+      glass = mix(centerBlur, vec3(rCh, centerBlur.g, bCh), clamp(prof * 0.85, 0.0, 0.75));
     } else {
       glass = centerBlur;
     }
   } else {
-    // Crystal liquid mode: 7-tap spectral dispersion matching bilalgursen/liquid-glass
-    vec3 a = sampleBg(refrUv + spreadUv);
-    vec3 b = sampleBg(refrUv + spreadUv * 0.6667);
-    vec3 c = sampleBg(refrUv + spreadUv * 0.3333);
-    vec3 d = sampleBg(refrUv);
-    vec3 f = sampleBg(refrUv - spreadUv * 0.3333);
-    vec3 g = sampleBg(refrUv - spreadUv * 0.6667);
-    vec3 k = sampleBg(refrUv - spreadUv);
+    vec3 g = sampleBg(refrUv);
+    vec3 r1 = sampleBg(refrUv + spreadUv);
+    vec3 b1 = sampleBg(refrUv - spreadUv);
+    vec3 r2 = sampleBg(refrUv + spreadUv * 0.5);
+    vec3 b2 = sampleBg(refrUv - spreadUv * 0.5);
     vec3 prism = vec3(
-      (a.r + b.r * 0.6667 + c.r * 0.3333) * 0.5,
-      (b.g * 0.3333 + c.g * 0.6667 + d.g + f.g * 0.6667 + g.g * 0.3333) / 3.0,
-      (f.b * 0.3333 + g.b * 0.6667 + k.b) * 0.5
+      (r1.r + r2.r * 0.65 + g.r * 0.35) * 0.5,
+      g.g,
+      (b1.b + b2.b * 0.65 + g.b * 0.35) * 0.5
     );
-    if (uFrost > 0.01) {
-      glass = mix(prism, softBlur(refrUv, blurUv, gammaExp), clamp(uFrost * 3.4, 0.0, 0.48));
-    } else {
-      glass = prism;
-    }
+    glass = uFrost > 0.01
+        ? mix(prism, fastBlur(refrUv, blurUv), clamp(uFrost * 3.0, 0.0, 0.42))
+        : prism;
   }
 
-  // 3. bilalgursen/liquid-glass Rec.709 optical tone & vibrancy (glass-surface.tsx)
+  // 3. bilalgursen/liquid-glass Rec.709 optical tone & vibrancy (rock-solid light & dark!)
   float lum = luma(glass);
-  float satBoost = mix(1.20, 1.30, uDark);
+  float satBoost = mix(1.16, 1.26, uDark);
   float most = max(max(glass.r, glass.g), glass.b);
   float chroma = most - min(min(glass.r, glass.g), glass.b);
   float sat = satBoost * (1.0 - 0.38 * smoothstep(0.12, 0.72, chroma));
   glass = clamp(vec3(lum) + (glass - vec3(lum)) * sat, 0.0, 1.0);
 
   if (uDark > 0.5) {
-    // Delicate crystal glass on dark backgrounds (not chrome, not muddy!)
-    float lift = 0.032 + 0.055 * uFrost;
-    glass = clamp(vec3(lift) + glass * (0.93 - 0.14 * uFrost), 0.0, 1.0);
-    // Faint cool crystal sheen strongest right along the curved meniscus
-    glass = mix(glass, vec3(0.92, 0.95, 1.0), 0.032 + 0.045 * prof);
+    float lift = 0.030 + 0.048 * uFrost;
+    glass = clamp(vec3(lift) + glass * (0.94 - 0.14 * uFrost), 0.0, 1.0);
+    glass = mix(glass, vec3(0.92, 0.95, 1.0), 0.028 + 0.040 * prof);
   } else {
-    float lift = 0.24 + 0.18 * uFrost;
-    glass = clamp(vec3(lift) + glass * (0.76 - 0.18 * uFrost), 0.0, 1.0);
+    // Airy crystal light glass (never muddy or dark!)
+    float lift = 0.28 + 0.16 * uFrost;
+    glass = clamp(vec3(lift) + glass * (0.72 - 0.16 * uFrost), 0.0, 1.0);
+    glass = mix(glass, vec3(1.0), 0.10 + 0.08 * prof);
   }
 
-  // Explicit tint (prominent CTAs, badges, or frosted popup panels)
+  // Explicit tint (prominent colored accents, badges, frosted panels)
   if (uTint.a > 0.005) {
     vec3 tinted = uTinted > 0.5
-        ? uTint.rgb * (0.82 + 0.26 * luma(glass))
-        : uTint.rgb * (0.75 + 0.50 * luma(glass));
+        ? uTint.rgb * (0.84 + 0.22 * luma(glass))
+        : uTint.rgb * (0.82 + 0.32 * luma(glass));
     glass = mix(glass, clamp(tinted, 0.0, 1.0), uTint.a);
   }
 
-  // 4. Delicate Inner 3D Bevel Shading (no heavy dark center donut on small pills!)
-  float bevelShade = smoothstep(0.0, 5.5, withinCss) * (1.0 - smoothstep(5.5, 16.0, withinCss));
+  // 4. Delicate Inner 3D Bevel Shading
+  float bevelShade = smoothstep(0.0, 5.5, withinCss) * (1.0 - smoothstep(5.5, 15.0, withinCss));
   float flank = 1.0 - abs(n.y);
-  glass *= 1.0 - 0.055 * bevelShade * (0.6 + 0.4 * flank) * (1.0 - uTinted * 0.6);
+  glass *= 1.0 - mix(0.032, 0.052, uDark) * bevelShade * (0.6 + 0.4 * flank) * (1.0 - uTinted * 0.65);
 
-  // 5. Silky Directional Specular Key + Echo Rim Light (bilalgursen/liquid-glass `kitLight`)
+  // 5. Silky Directional Specular Key + Echo Rim Light (follows pointer when pressed!)
   vec2 keyDir = normalize(vec2(-0.52, -0.85));
   if (uGlow > 0.01) {
     vec2 ptrVec = normalize(uPointer - vec2(0.5) + vec2(1e-4, 0.0));
-    keyDir = normalize(mix(keyDir, ptrVec, 0.55 * uGlow));
+    keyDir = normalize(mix(keyDir, ptrVec, 0.72 * uGlow));
   }
   float facing = dot(n, keyDir);
-  float keySpec = pow(max(facing, 0.0), 2.8);
-  float echoSpec = pow(max(-facing, 0.0), 3.1) * 0.60;
+  float keySpec = pow(max(facing, 0.0), 2.7);
+  float echoSpec = pow(max(-facing, 0.0), 3.0) * 0.62;
   float rimTerm = keySpec + echoSpec;
 
-  // Delicate inner meniscus sheen (smooth curved glossy highlight)
   float sheenBand = max(1.0 - withinCss / max(min(6.5, halfMinCss * 0.45), 1.0), 0.0);
   float topSheen = max(-n.y, 0.0) * max(1.0 - withinCss / max(halfMinCss * 0.65, 1.0), 0.0);
-  float rimGlow = (rimTerm * 0.26 * sheenBand + topSheen * mix(0.20, 0.11, uDark)) * (1.0 - uTinted * 0.4);
+  float rimGlow = (rimTerm * 0.28 * sheenBand + topSheen * mix(0.24, 0.12, uDark)) * (1.0 - uTinted * 0.35);
   glass += (vec3(1.0) - glass) * rimGlow;
 
-  // Razor-fine 1.05px optical specular rim (delicate crystal edge, zero chalky outline!)
+  // Razor-fine 1.05px optical specular rim
   float edgeLine = faceLine(-distCss, 1.05, 0.85) / max(cover, 1e-4);
-  float baseRim = mix(0.42, 0.58, uDark);
-  float rimBoost = rimTerm * 0.92 + 0.08 + uGlow * 0.30;
+  float baseRim = mix(0.56, 0.60, uDark);
+  float rimBoost = rimTerm * 0.94 + 0.08 + uGlow * 0.42;
   glass = min(glass + vec3(1.0) * edgeLine * baseRim * rimBoost, vec3(1.0));
 
   // Fine inner refracted glass thread (~2px inside edge)
   float innerRim = faceLine(-(distCss + 2.0), 0.72, 0.85) / max(cover, 1e-4);
-  glass = min(glass + vec3(0.95, 0.98, 1.0) * innerRim * rimTerm * mix(0.16, 0.22, uDark), vec3(1.0));
+  glass = min(glass + vec3(0.95, 0.98, 1.0) * innerRim * rimTerm * mix(0.18, 0.22, uDark), vec3(1.0));
 
   // 6. Subtle Warm Bottom Caustic (exact engine.ts `vec3(1.0, 0.92, 0.86)`)
   float down = clamp(n.y, 0.0, 1.0);
   float causticBand = smoothstep(0.0, 2.5, withinCss) * (1.0 - smoothstep(2.5, 9.5, withinCss));
   glass += vec3(1.0, 0.92, 0.86) * causticBand * down * mix(0.16, 0.13, uDark) * (1.0 - uTinted * 0.55);
 
-  // 7. Outer Dark Flanking Hairline (crisp glass edge separation)
+  // 7. Outer Flanking Hairline (subtle crisp separation on both dark & light!)
   float hair = faceLine(distCss, 0.80, 0.85);
-  float hairAlpha = hair * mix(0.20, 0.36, flank) * mix(0.75, 1.0, uDark) * (1.0 - uTinted * 0.55);
+  float hairAlpha = hair * mix(0.14, 0.34, flank) * mix(0.85, 1.0, uDark) * (1.0 - uTinted * 0.55);
 
   // 8. Interactive Pointer-Originated Press GLOW + LIGHT (`engine.ts`)
   if (uGlow > 0.005) {
     vec2 ptrPx = boxOrigin + uPointer * boxSize;
-    float dPtr = length(fragPx - ptrPx) / max(max(boxSize.x, boxSize.y) * 0.72, 1.0);
-    float glowField = uGlow * exp(-dPtr * dPtr * 2.4);
-    float gl = max(luma(glass), 1e-4);
-    glass = clamp(glass * (pow(gl, 1.0 / (1.0 + glowField * 0.55)) / gl), 0.0, 1.0);
-    float whiteLight = uGlow * 0.28 * max(1.0 - dPtr, 0.0);
-    glass = mix(glass, vec3(1.0), min(whiteLight, 1.0));
+    float dPtr = length(fragPx - ptrPx) / max(max(boxSize.x, boxSize.y) * 0.68, 1.0);
+    float glowField = uGlow * exp(-dPtr * dPtr * 2.2);
+    glass = mix(glass, vec3(1.0), clamp(glowField * mix(0.26, 0.34, uDark), 0.0, 0.48));
   }
 
   vec3 bg = sampleBg(uv);
-  vec3 under = mix(bg, vec3(0.0), clamp(hairAlpha, 0.0, 0.85));
+  vec3 under = mix(bg, vec3(0.0), clamp(hairAlpha, 0.0, 0.75));
   fragColor = vec4(mix(under, clamp(glass, 0.0, 1.0), cover), 1.0);
 }

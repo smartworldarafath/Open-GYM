@@ -172,7 +172,6 @@ class RoutinesScreen extends StatelessWidget {
     final acts = <Widget>[
       LiquidGlassButton(
         label: titleCase(t.newRoutine),
-        prominent: true,
         height: 52,
         onTap: () => fit.openRoutine(fit.createRoutine()),
       ),

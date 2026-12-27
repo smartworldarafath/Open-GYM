@@ -636,7 +636,6 @@ class _ProfileScreenState extends State<ProfileScreen> with SingleTickerProvider
                         child: LiquidGlassButton(
                           label: t.addPhoto,
                           iconData: PhosphorIconsRegular.camera,
-                          prominent: true,
                           height: 40,
                           onTap: _snapshot,
                         ),

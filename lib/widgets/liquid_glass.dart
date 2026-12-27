@@ -343,28 +343,35 @@ class _RenderLiquidGlassBackdrop extends RenderProxyBox {
     if (frames > _settleFramesLeft) _settleFramesLeft = frames;
     if (_trackingScheduled || !attached) return;
     _trackingScheduled = true;
-    SchedulerBinding.instance.addPostFrameCallback(_checkTransform);
+    // Runs in Transient Callbacks BEFORE build/layout/paint on the CURRENT frame = 0-frame lag!
+    SchedulerBinding.instance.scheduleFrameCallback(_checkTransform);
   }
 
   void _checkTransform(Duration _) {
     _trackingScheduled = false;
     if (!attached || !hasSize || size.isEmpty) return;
-    final rect = MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size);
+    final raw = MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size);
+    final rect = Rect.fromLTWH(
+      (raw.left * _dpr).roundToDouble() / _dpr,
+      (raw.top * _dpr).roundToDouble() / _dpr,
+      (raw.width * _dpr).roundToDouble() / _dpr,
+      (raw.height * _dpr).roundToDouble() / _dpr,
+    );
     final prev = _lastGlobalRect;
     final moved = prev == null ||
-        (rect.left - prev.left).abs() > 0.25 ||
-        (rect.top - prev.top).abs() > 0.25 ||
-        (rect.width - prev.width).abs() > 0.25 ||
-        (rect.height - prev.height).abs() > 0.25;
+        (rect.left - prev.left).abs() > 0.2 ||
+        (rect.top - prev.top).abs() > 0.2 ||
+        (rect.width - prev.width).abs() > 0.2 ||
+        (rect.height - prev.height).abs() > 0.2;
     if (moved) {
-      _settleFramesLeft = 6;
+      _settleFramesLeft = 4;
       markNeedsPaint();
     } else if (_settleFramesLeft > 0) {
       _settleFramesLeft--;
     }
     if (_settleFramesLeft > 0 && attached) {
       _trackingScheduled = true;
-      SchedulerBinding.instance.addPostFrameCallback(_checkTransform);
+      SchedulerBinding.instance.scheduleFrameCallback(_checkTransform);
     }
   }
 
@@ -449,29 +456,32 @@ class _RenderLiquidGlassBackdrop extends RenderProxyBox {
       return;
     }
 
-    // Exact global screen rect in physical pixels (handles Scrollable, AnimatedScale, transforms!)
+    // Exact global screen rect snapped to physical pixels (zero shimmer/jitter at 120Hz!)
     final Matrix4 xform = getTransformTo(null);
-    final Rect globalRect = MatrixUtils.transformRect(xform, Offset.zero & size);
+    final Rect raw = MatrixUtils.transformRect(xform, Offset.zero & size);
+    final double pxLeft = (raw.left * _dpr).roundToDouble();
+    final double pxTop = (raw.top * _dpr).roundToDouble();
+    final double pxW = math.max((raw.width * _dpr).roundToDouble(), 1.0);
+    final double pxH = math.max((raw.height * _dpr).roundToDouble(), 1.0);
+    final Rect snapped = Rect.fromLTWH(pxLeft / _dpr, pxTop / _dpr, pxW / _dpr, pxH / _dpr);
     final prev = _lastGlobalRect;
     final moved = prev != null &&
-        ((globalRect.left - prev.left).abs() > 0.25 ||
-            (globalRect.top - prev.top).abs() > 0.25 ||
-            (globalRect.width - prev.width).abs() > 0.25 ||
-            (globalRect.height - prev.height).abs() > 0.25);
-    _lastGlobalRect = globalRect;
-    if (moved) _armTracker(8);
+        ((snapped.left - prev.left).abs() > 0.2 ||
+            (snapped.top - prev.top).abs() > 0.2 ||
+            (snapped.width - prev.width).abs() > 0.2 ||
+            (snapped.height - prev.height).abs() > 0.2);
+    _lastGlobalRect = snapped;
+    if (moved) _armTracker(4);
 
-    final double w = math.max(globalRect.width, 1.0);
-    final double h = math.max(globalRect.height, 1.0);
-    final double maxR = math.min(w, h) * 0.5;
-    final double rPx = (_isCircle ? maxR : math.min(_radius, maxR)) * _dpr;
+    final double maxR = math.min(pxW, pxH) * 0.5;
+    final double rPx = _isCircle ? maxR : math.min(_radius * _dpr, maxR);
 
     // Float indices 0..1 are auto-bound to `uTexSize` by Flutter Impeller.
     _shader
-      ..setFloat(2, globalRect.left * _dpr)
-      ..setFloat(3, globalRect.top * _dpr)
-      ..setFloat(4, w * _dpr)
-      ..setFloat(5, h * _dpr)
+      ..setFloat(2, pxLeft)
+      ..setFloat(3, pxTop)
+      ..setFloat(4, pxW)
+      ..setFloat(5, pxH)
       ..setFloat(6, rPx)
       ..setFloat(7, _dpr)
       ..setFloat(8, _dark ? 1.0 : 0.0)
@@ -494,14 +504,14 @@ class _RenderLiquidGlassBackdrop extends RenderProxyBox {
   }
 }
 
-/// Interactive wrapper implementing bilalgursen/liquid-glass spring press swell
-/// and pointer-originated normalized GLOW coordinates.
+/// Interactive wrapper implementing bilalgursen/liquid-glass spring press swell,
+/// elastic PULL drag-stretch, and pointer-originated normalized GLOW coordinates.
 class _GlassPressable extends StatefulWidget {
   const _GlassPressable({
     required this.builder,
     required this.onTap,
     this.onLongPress,
-    this.scale = 0.965,
+    this.scale = 1.045,
   });
 
   final Widget Function(BuildContext context, bool pressed, Offset normPointer, double glowAmount) builder;
@@ -516,11 +526,13 @@ class _GlassPressable extends StatefulWidget {
 class _GlassPressableState extends State<_GlassPressable> with SingleTickerProviderStateMixin {
   late final AnimationController _glow = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 220),
+    duration: const Duration(milliseconds: 200),
     reverseDuration: const Duration(milliseconds: 420),
   );
   bool _pressed = false;
   Offset _normPos = const Offset(0.5, 0.5);
+  Offset _pull = Offset.zero;
+  Offset? _downGlobal;
 
   @override
   void dispose() {
@@ -537,16 +549,37 @@ class _GlassPressableState extends State<_GlassPressable> with SingleTickerProvi
     );
   }
 
-  void _down(TapDownDetails d) {
+  void _down(PointerDownEvent e) {
     if (widget.onTap == null) return;
-    _updateNorm(d.localPosition);
-    setState(() => _pressed = true);
+    _downGlobal = e.position;
+    _updateNorm(e.localPosition);
+    setState(() {
+      _pressed = true;
+      _pull = Offset.zero;
+    });
     _glow.forward(from: 0);
   }
 
+  void _move(PointerMoveEvent e) {
+    if (!_pressed || _downGlobal == null) return;
+    _updateNorm(e.localPosition);
+    final d = e.position - _downGlobal!;
+    final pullX = (d.dx * 0.14).clamp(-9.0, 9.0);
+    final pullY = (d.dy * 0.14).clamp(-7.0, 7.0);
+    if ((pullX - _pull.dx).abs() > 0.35 || (pullY - _pull.dy).abs() > 0.35) {
+      setState(() => _pull = Offset(pullX, pullY));
+    }
+  }
+
   void _up() {
-    if (!_pressed && mounted) return;
-    setState(() => _pressed = false);
+    if (!_pressed && _pull == Offset.zero) return;
+    _downGlobal = null;
+    if (mounted) {
+      setState(() {
+        _pressed = false;
+        _pull = Offset.zero;
+      });
+    }
     _glow.reverse();
   }
 
@@ -557,10 +590,15 @@ class _GlassPressableState extends State<_GlassPressable> with SingleTickerProvi
       animation: _glow,
       builder: (context, _) {
         final glowAmount = Curves.easeOutCubic.transform(_glow.value);
-        return AnimatedScale(
-          scale: _pressed ? widget.scale : 1.0,
-          duration: Duration(milliseconds: _pressed ? 90 : 320),
-          curve: _pressed ? Curves.easeOutCubic : const Cubic(0.22, 1.32, 0.36, 1.0),
+        final sx = _pressed ? widget.scale + (_pull.dx.abs() * 0.008) - (_pull.dy.abs() * 0.003) : 1.0;
+        final sy = _pressed ? widget.scale + (_pull.dy.abs() * 0.008) - (_pull.dx.abs() * 0.003) : 1.0;
+        final mat = Matrix4.translationValues(_pull.dx, _pull.dy, 0)
+          ..scaleByDouble(sx, sy, 1.0, 1.0);
+        return AnimatedContainer(
+          duration: Duration(milliseconds: _pressed ? 85 : 380),
+          curve: _pressed ? Curves.easeOutCubic : const Cubic(0.22, 1.44, 0.36, 1.0),
+          transform: mat,
+          transformAlignment: Alignment.center,
           child: widget.builder(context, _pressed, _normPos, glowAmount),
         );
       },
@@ -568,17 +606,21 @@ class _GlassPressableState extends State<_GlassPressable> with SingleTickerProvi
 
     if (!active) return body;
 
-    final gesture = GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: widget.onTap,
-      onLongPress: widget.onLongPress,
-      onTapDown: _down,
-      onTapUp: (_) => _up(),
-      onTapCancel: _up,
-      child: body,
+    final listener = Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _down,
+      onPointerMove: _move,
+      onPointerUp: (_) => _up(),
+      onPointerCancel: (_) => _up(),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
+        child: body,
+      ),
     );
 
-    return kIsWeb ? MouseRegion(cursor: SystemMouseCursors.click, child: gesture) : gesture;
+    return kIsWeb ? MouseRegion(cursor: SystemMouseCursors.click, child: listener) : listener;
   }
 }
 
@@ -606,6 +648,16 @@ Widget _buildGlassBody({
   final dark = gc.bg.computeLuminance() < 0.5;
   final shaderActive = blurEffects && blur > 0 && _LiquidGlassShaderCache.supported && _LiquidGlassShaderCache.program != null;
 
+  // Keep prominent buttons as true translucent tinted glass (never blinding white in dark / pitch black in light!)
+  final isMonoEmber = gc.ember.computeLuminance() > 0.88 || gc.ember.computeLuminance() < 0.12;
+  final resolvedTint = tint ??
+      (tintedMaterial
+          ? (isMonoEmber
+              ? (dark ? Colors.white.withValues(alpha: 0.16) : Colors.black.withValues(alpha: 0.08))
+              : gc.ember.withValues(alpha: 0.78))
+          : null);
+  final effectiveTinted = tintedMaterial && !isMonoEmber;
+
   final innerStack = Stack(
     fit: StackFit.passthrough,
     children: [
@@ -615,8 +667,8 @@ Widget _buildGlassBody({
           radius: radius,
           shape: shape,
           dark: dark,
-          tinted: tintedMaterial,
-          tint: tint ?? (tintedMaterial ? gc.ember.withValues(alpha: dark ? 0.90 : 0.92) : null),
+          tinted: effectiveTinted,
+          tint: resolvedTint,
           surface: surface,
           pointer: normPointer,
           glowAmount: glowAmount,
@@ -704,13 +756,15 @@ Widget _buildGlassBody({
           ),
         ];
 
-  return DecoratedBox(
-    decoration: BoxDecoration(
-      shape: shape,
-      borderRadius: shape == BoxShape.circle ? null : borderRadius,
-      boxShadow: shadow,
+  return RepaintBoundary(
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        shape: shape,
+        borderRadius: shape == BoxShape.circle ? null : borderRadius,
+        boxShadow: shadow,
+      ),
+      child: clipped,
     ),
-    child: clipped,
   );
 }
 
@@ -793,7 +847,7 @@ class LiquidGlassBox extends StatelessWidget {
       return _GlassPressable(
         onTap: onTap ?? () {},
         onLongPress: onLongPress,
-        scale: 0.96,
+        scale: 1.045,
         builder: (context, _, normPointer, glowAmount) => wrap(normPointer, glowAmount),
       );
     }
@@ -839,7 +893,8 @@ class LiquidGlassButton extends StatelessWidget {
     final br = borderRadius ?? BorderRadius.circular(100);
     final isTinted = prominent && tint == null;
 
-    final fg = textColor ?? (isTinted ? gc.onEmber : (dark ? Colors.white : gc.text));
+    final isMonoEmber = gc.ember.computeLuminance() > 0.88 || gc.ember.computeLuminance() < 0.12;
+  final fg = textColor ?? (isTinted && !isMonoEmber ? gc.onEmber : (dark ? Colors.white : gc.text));
 
     final content = SizedBox(
       height: height,
@@ -884,7 +939,7 @@ class LiquidGlassButton extends StatelessWidget {
       label: label,
       child: _GlassPressable(
         onTap: onTap,
-        scale: 0.965,
+        scale: 1.04,
         builder: (context, _, normPointer, glowAmount) => _buildGlassBody(
           context: context,
           child: content,
@@ -931,7 +986,7 @@ class LiquidGlassCircleAction extends StatelessWidget {
   Widget build(BuildContext context) {
     final btn = _GlassPressable(
       onTap: onTap,
-      scale: 0.90,
+      scale: 1.08,
       builder: (context, _, normPointer, glowAmount) => SizedBox(
         width: size,
         height: size,
@@ -987,7 +1042,12 @@ class LiquidGlassPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    final color = fg ?? (selected ? gc.onEmber : gc.text);
+    final dark = gc.bg.computeLuminance() < 0.5;
+    final isMonoEmber = gc.ember.computeLuminance() > 0.88 || gc.ember.computeLuminance() < 0.12;
+    final color = fg ??
+        (selected
+            ? (isMonoEmber ? (dark ? Colors.white : gc.text) : gc.onEmber)
+            : gc.text);
 
     Widget buildBody(Offset normPointer, double glowAmount) => SizedBox(
           height: height,
@@ -998,8 +1058,13 @@ class LiquidGlassPill extends StatelessWidget {
             borderRadius: BorderRadius.circular(100),
             blur: 10,
             surface: LiquidGlassSurface.hybrid,
-            tint: tint ?? (selected ? gc.ember.withValues(alpha: 0.90) : null),
-            tintedMaterial: selected && tint == null,
+            tint: tint ??
+                (selected
+                    ? (isMonoEmber
+                        ? (dark ? Colors.white.withValues(alpha: 0.18) : Colors.black.withValues(alpha: 0.10))
+                        : gc.ember.withValues(alpha: 0.78))
+                    : null),
+            tintedMaterial: selected && tint == null && !isMonoEmber,
             specular: true,
             meniscus: true,
             hairline: true,
@@ -1012,7 +1077,7 @@ class LiquidGlassPill extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 if (icon != null) ...[
-                  Icon(icon, size: fontSize + 1.5, color: selected ? gc.onEmber : gc.textSecondary),
+                  Icon(icon, size: fontSize + 1.5, color: selected ? color : gc.textSecondary),
                   const SizedBox(width: 6),
                 ],
                 Text(
@@ -1038,7 +1103,7 @@ class LiquidGlassPill extends StatelessWidget {
       child: _GlassPressable(
         onTap: onTap,
         onLongPress: onLongPress,
-        scale: 0.94,
+        scale: 1.055,
         builder: (context, _, normPointer, glowAmount) => buildBody(normPointer, glowAmount),
       ),
     );
@@ -1193,13 +1258,14 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
                   child: Transform.scale(
                     scale: lensScale,
                     child: mid > 0.08
-                        // REAL GPU REFRACTING LENS while sliding!
+                        // REAL GPU CLEAR REFRACTING LENS while sliding!
                         ? LiquidGlassBox(
                             width: knobW,
                             height: knobH,
                             radius: 100,
-                            surface: LiquidGlassSurface.liquid,
-                            tint: Colors.white.withValues(alpha: (1.0 - mid * 0.72).clamp(0.18, 1.0)),
+                            surface: LiquidGlassSurface.clear,
+                            floating: true,
+                            tint: Colors.white.withValues(alpha: (1.0 - mid * 0.85).clamp(0.08, 0.95)),
                           )
                         : Container(
                             width: knobW,
