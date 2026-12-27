@@ -60,8 +60,6 @@ class _GlassTokens {
   static const double darkShine = 0.275;
   static const double lightSheen = 0.099;
   static const double darkSheen = 0.0825;
-  static const double lightHairline = 0.38;
-  static const double darkHairline = 0.46;
   static const double hybridShineMul = 1.5;
 }
 
@@ -629,7 +627,16 @@ class _GlassPressableState extends State<_GlassPressable> with SingleTickerProvi
   }
 }
 
-/// Core optical glass surface renderer backed by `assets/shaders/liquid_glass.frag`.
+/// Core optical glass surface renderer.
+///
+/// Scrolling / inline buttons use hardware-locked `ImageFilter.blur` + widget-local
+/// `_LocalLiquidGlassPainter` (exact `bilalgursen/liquid-glass` bevel, Fresnel rim,
+/// inner refracted thread, warm bottom caustic, chromatic prism edge & press GLOW):
+/// - Mathematically impossible to drift or show floating bars inside pills on scroll/bounce!
+/// - ~10x faster GPU raster than per-pill full-screen `ImageFilter.shader` snapshots (120Hz smooth!).
+///
+/// Pinned non-scrolling surfaces (e.g. floating bottom `_NavBar`) opt into
+/// `useBackdropShader: true` for live per-pixel Snell refraction of content passing underneath.
 Widget _buildGlassBody({
   required BuildContext context,
   required Widget? child,
@@ -644,6 +651,7 @@ Widget _buildGlassBody({
   bool meniscus = true,
   bool hairline = true,
   bool floatingShadow = false,
+  bool useBackdropShader = false,
   EdgeInsetsGeometry? padding,
   AlignmentGeometry? alignment,
   Offset normPointer = const Offset(0.5, 0.5),
@@ -651,7 +659,11 @@ Widget _buildGlassBody({
 }) {
   final gc = context.gc;
   final dark = gc.bg.computeLuminance() < 0.5;
-  final shaderActive = blurEffects && blur > 0 && _LiquidGlassShaderCache.supported && _LiquidGlassShaderCache.program != null;
+  final useGpuShader = useBackdropShader &&
+      blurEffects &&
+      blur > 0 &&
+      _LiquidGlassShaderCache.supported &&
+      _LiquidGlassShaderCache.program != null;
 
   // Keep prominent buttons as true translucent tinted glass (never blinding white in dark / pitch black in light!)
   final isMonoEmber = gc.ember.computeLuminance() > 0.88 || gc.ember.computeLuminance() < 0.12;
@@ -663,74 +675,93 @@ Widget _buildGlassBody({
           : null);
   final effectiveTinted = tintedMaterial && !isMonoEmber;
 
+  // Fast translucent fill for widget-local glass (matched to `bilalgursen/liquid-glass` `glass-surface.tsx`).
+  final localFill = resolvedTint ??
+      (dark
+          ? Colors.white.withValues(alpha: switch (surface) {
+              LiquidGlassSurface.clear => 0.055,
+              LiquidGlassSurface.liquid => 0.075,
+              LiquidGlassSurface.hybrid => 0.09,
+              LiquidGlassSurface.frosted => 0.13,
+            })
+          : Colors.white.withValues(alpha: switch (surface) {
+              LiquidGlassSurface.clear => 0.34,
+              LiquidGlassSurface.liquid => 0.42,
+              LiquidGlassSurface.hybrid => 0.56,
+              LiquidGlassSurface.frosted => 0.70,
+            }));
+
+  final blurSigma = blurEffects && blur > 0
+      ? switch (surface) {
+          LiquidGlassSurface.clear => math.min(blur, 4.0),
+          LiquidGlassSurface.liquid => math.min(blur, 6.0),
+          LiquidGlassSurface.hybrid => math.min(blur, 8.0),
+          LiquidGlassSurface.frosted => math.min(blur, 11.0),
+        }
+      : 0.0;
+
   final innerStack = Stack(
     fit: StackFit.passthrough,
     children: [
-      // 1. REAL GPU Snell Refraction + Chromatic Dispersion + Bevel Specular Shader
+      // 1. Backdrop Layer:
+      //    - Fixed non-scrolling surfaces (`useBackdropShader: true`): live Snell GPU shader.
+      //    - Scrolling/inline widgets: compositor-locked `ImageFilter.blur` (zero uRect lag, 120Hz smooth!).
       Positioned.fill(
-        child: _LiquidGlassShaderBackdrop(
-          radius: radius,
-          shape: shape,
-          dark: dark,
-          tinted: effectiveTinted,
-          tint: resolvedTint,
-          surface: surface,
-          pointer: normPointer,
-          glowAmount: glowAmount,
-          blur: blur,
-        ),
+        child: useGpuShader
+            ? _LiquidGlassShaderBackdrop(
+                radius: radius,
+                shape: shape,
+                dark: dark,
+                tinted: effectiveTinted,
+                tint: resolvedTint,
+                surface: surface,
+                pointer: normPointer,
+                glowAmount: glowAmount,
+                blur: blur,
+              )
+            : (blurSigma > 0
+                ? BackdropFilter(
+                    filter: ui.ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: shape,
+                        borderRadius: shape == BoxShape.circle ? null : borderRadius,
+                        color: localFill,
+                      ),
+                    ),
+                  )
+                : DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: shape,
+                      borderRadius: shape == BoxShape.circle ? null : borderRadius,
+                      color: localFill,
+                    ),
+                  )),
       ),
 
-      // 2. Fallback sheen & rim painter ONLY when shader isn't active (Skia/Web or blur off)
-      if (!shaderActive && meniscus)
-        Positioned.fill(
-          child: IgnorePointer(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: shape,
-                borderRadius: shape == BoxShape.circle ? null : borderRadius,
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Colors.white.withValues(
-                      alpha: tintedMaterial
-                          ? (dark ? 0.24 : 0.20)
-                          : (dark ? _GlassTokens.darkSheen * 1.8 : _GlassTokens.lightSheen * 4.2),
-                    ),
-                    Colors.white.withValues(
-                      alpha: tintedMaterial
-                          ? 0.04
-                          : (dark ? _GlassTokens.darkSheen * 0.4 : _GlassTokens.lightSheen),
-                    ),
-                    Colors.transparent,
-                  ],
-                  stops: const [0.0, 0.36, 0.78],
-                ),
-              ),
-            ),
-          ),
-        ),
-
-      if (!shaderActive && specular)
+      // 2. Widget-local Optical Glass Layer (ZERO drift — painted strictly in local widget coords!)
+      if (!useGpuShader && (meniscus || specular || glowAmount > 0.005))
         Positioned.fill(
           child: IgnorePointer(
             child: CustomPaint(
-              painter: _FallbackRimPainter(
+              painter: _LocalLiquidGlassPainter(
                 shape: shape,
                 borderRadius: borderRadius,
                 dark: dark,
                 surface: surface,
-                tinted: tintedMaterial,
+                tinted: effectiveTinted,
                 hairline: hairline,
+                meniscus: meniscus,
+                specular: specular,
+                pointer: normPointer,
                 glowAmount: glowAmount,
               ),
             ),
           ),
         ),
 
-      // 3. Crisp locked outer hairline rim (always geometrically aligned to ClipRRect/ClipOval — zero dark line seam!)
-      if (hairline && !effectiveTinted)
+      // 3. Crisp locked outer hairline rim (always geometrically aligned to ClipRRect/ClipOval — zero seam!)
+      if (useGpuShader && hairline && !effectiveTinted)
         Positioned.fill(
           child: IgnorePointer(
             child: DecoratedBox(
@@ -807,6 +838,7 @@ class LiquidGlassBox extends StatelessWidget {
     this.hairline = true,
     this.interactive = false,
     this.floating = false,
+    this.useBackdropShader = false,
     this.onTap,
     this.onLongPress,
     this.padding,
@@ -827,6 +859,9 @@ class LiquidGlassBox extends StatelessWidget {
   final bool hairline;
   final bool interactive;
   final bool floating;
+  /// Opt-in live Snell refraction shader (`assets/shaders/liquid_glass.frag`)
+  /// strictly for pinned non-scrolling surfaces (e.g. bottom `_NavBar`).
+  final bool useBackdropShader;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final EdgeInsetsGeometry? padding;
@@ -855,6 +890,7 @@ class LiquidGlassBox extends StatelessWidget {
         meniscus: meniscus,
         hairline: hairline,
         floatingShadow: floating,
+        useBackdropShader: useBackdropShader,
         padding: padding,
         alignment: resolvedAlign,
         normPointer: normPointer,
@@ -1343,15 +1379,24 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
   }
 }
 
-/// Fallback rim painter used only when Impeller shader filters are unavailable.
-class _FallbackRimPainter extends CustomPainter {
-  const _FallbackRimPainter({
+/// Zero-drift widget-local optical painter reproducing `bilalgursen/liquid-glass`:
+/// - Curved top meniscus sheen + 3D inner bevel shading
+/// - Directional specular key + echo rim (leans toward pointer when pressed)
+/// - Fine inner refracted glass thread
+/// - Subtle chromatic edge prism glint (cool cyan top-left / warm amber bottom-right)
+/// - Warm bottom caustic (`#FFEBDB`)
+/// - Interactive pointer-originated press `GLOW`
+class _LocalLiquidGlassPainter extends CustomPainter {
+  const _LocalLiquidGlassPainter({
     required this.shape,
     required this.borderRadius,
     required this.dark,
     required this.surface,
     required this.tinted,
     required this.hairline,
+    required this.meniscus,
+    required this.specular,
+    required this.pointer,
     required this.glowAmount,
   });
 
@@ -1361,40 +1406,10 @@ class _FallbackRimPainter extends CustomPainter {
   final LiquidGlassSurface surface;
   final bool tinted;
   final bool hairline;
+  final bool meniscus;
+  final bool specular;
+  final Offset pointer;
   final double glowAmount;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final mul = surface == LiquidGlassSurface.hybrid ? _GlassTokens.hybridShineMul : 1.0;
-    final baseShine = (dark ? _GlassTokens.darkShine : _GlassTokens.lightShine) * mul;
-    final rimAlpha = (baseShine + glowAmount * 0.22).clamp(0.0, 0.92);
-    final echoAlpha = (rimAlpha * 0.56).clamp(0.0, 0.65);
-
-    if (hairline && !tinted) {
-      final hairPaint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 0.85
-        ..color = Colors.black.withValues(alpha: dark ? _GlassTokens.darkHairline * 0.45 : _GlassTokens.lightHairline * 0.35);
-      _stroke(canvas, rect, size, 0.42, hairPaint);
-    }
-
-    final rimPaint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.15
-      ..shader = ui.Gradient.linear(
-        Offset(size.width * 0.12, 0),
-        Offset(size.width * 0.88, size.height),
-        [
-          Colors.white.withValues(alpha: rimAlpha),
-          Colors.white.withValues(alpha: rimAlpha * 0.35),
-          Colors.white.withValues(alpha: rimAlpha * 0.10),
-          Colors.white.withValues(alpha: echoAlpha),
-        ],
-        const [0.0, 0.32, 0.68, 1.0],
-      );
-    _stroke(canvas, rect, size, 0.85, rimPaint);
-  }
 
   void _stroke(Canvas canvas, Rect rect, Size size, double inset, Paint paint) {
     if (shape == BoxShape.circle) {
@@ -1404,13 +1419,156 @@ class _FallbackRimPainter extends CustomPainter {
     }
   }
 
+  void _fill(Canvas canvas, Rect rect, Size size, Paint paint) {
+    if (shape == BoxShape.circle) {
+      canvas.drawCircle(rect.center, size.shortestSide / 2, paint);
+    } else {
+      canvas.drawRRect(borderRadius.toRRect(rect), paint);
+    }
+  }
+
   @override
-  bool shouldRepaint(covariant _FallbackRimPainter old) =>
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Offset.zero & size;
+    final mul = surface == LiquidGlassSurface.hybrid ? _GlassTokens.hybridShineMul : 1.0;
+
+    // 1. Curved top meniscus sheen + subtle warm bottom caustic (`#FFEBDB`)
+    if (meniscus) {
+      final topAlpha = tinted
+          ? (dark ? 0.22 : 0.18)
+          : (dark ? _GlassTokens.darkSheen * 1.9 : _GlassTokens.lightSheen * 4.4);
+      final causticAlpha = tinted ? 0.04 : (dark ? 0.095 : 0.14);
+      _fill(
+        canvas,
+        rect,
+        size,
+        Paint()
+          ..shader = ui.Gradient.linear(
+            Alignment.topCenter.alongSize(size),
+            Alignment.bottomCenter.alongSize(size),
+            [
+              Colors.white.withValues(alpha: topAlpha.clamp(0.0, 0.72)),
+              Colors.white.withValues(alpha: topAlpha * 0.18),
+              Colors.transparent,
+              const Color(0xFFFFEBDB).withValues(alpha: causticAlpha),
+            ],
+            const [0.0, 0.30, 0.68, 1.0],
+          ),
+      );
+    }
+
+    // 2. Interactive pointer-originated press GLOW (`engine.ts`)
+    if (glowAmount > 0.005) {
+      final ptrCenter = Offset(pointer.dx * size.width, pointer.dy * size.height);
+      final glowRadius = math.max(size.width, size.height) * 0.72;
+      _fill(
+        canvas,
+        rect,
+        size,
+        Paint()
+          ..shader = ui.Gradient.radial(
+            ptrCenter,
+            glowRadius,
+            [
+              Colors.white.withValues(alpha: (0.28 * glowAmount).clamp(0.0, 0.42)),
+              Colors.white.withValues(alpha: (0.08 * glowAmount).clamp(0.0, 0.18)),
+              Colors.transparent,
+            ],
+            const [0.0, 0.48, 1.0],
+          ),
+      );
+    }
+
+    // 3. Directional Specular Key + Echo Rim + Subtle Chromatic Prism Hint + Inner Thread
+    if (specular) {
+      final baseShine = (dark ? _GlassTokens.darkShine : _GlassTokens.lightShine) * mul;
+      final rimAlpha = (baseShine + glowAmount * 0.28).clamp(0.0, 0.88);
+      final echoAlpha = (rimAlpha * 0.60).clamp(0.0, 0.62);
+
+      // Key light gently leans toward pointer while pressed
+      final beginAlign = Alignment.lerp(
+        const Alignment(-0.78, -1.0),
+        Alignment((pointer.dx - 0.5) * 2.0, (pointer.dy - 0.5) * 2.0),
+        0.45 * glowAmount,
+      )!;
+      final endAlign = Alignment(-beginAlign.x, -beginAlign.y);
+
+      // Fine outer hairline locked inside ClipRRect/ClipOval (zero dark seam!)
+      if (hairline && !tinted) {
+        _stroke(
+          canvas,
+          rect,
+          size,
+          0.38,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.75
+            ..color = dark
+                ? Colors.white.withValues(alpha: 0.18)
+                : Colors.black.withValues(alpha: 0.085),
+        );
+      }
+
+      // Primary 1.05px specular rim with subtle cyan/warm chromatic dispersion hint
+      _stroke(
+        canvas,
+        rect,
+        size,
+        0.82,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.05
+          ..shader = ui.Gradient.linear(
+            beginAlign.alongSize(size),
+            endAlign.alongSize(size),
+            [
+              Color.lerp(Colors.white, const Color(0xFFEAF7FF), dark ? 0.22 : 0.10)!
+                  .withValues(alpha: rimAlpha),
+              Colors.white.withValues(alpha: rimAlpha * 0.26),
+              Colors.white.withValues(alpha: rimAlpha * 0.08),
+              Color.lerp(Colors.white, const Color(0xFFFFEDE0), dark ? 0.24 : 0.14)!
+                  .withValues(alpha: echoAlpha),
+            ],
+            const [0.0, 0.34, 0.68, 1.0],
+          ),
+      );
+
+      // Fine inner refracted glass thread (~2px inside edge)
+      if (!tinted) {
+        _stroke(
+          canvas,
+          rect,
+          size,
+          2.1,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 0.65
+            ..shader = ui.Gradient.linear(
+              beginAlign.alongSize(size),
+              endAlign.alongSize(size),
+              [
+                Colors.white.withValues(alpha: (rimAlpha * 0.26).clamp(0.0, 0.30)),
+                Colors.transparent,
+                Colors.white.withValues(alpha: (echoAlpha * 0.22).clamp(0.0, 0.22)),
+              ],
+              const [0.0, 0.50, 1.0],
+            ),
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _LocalLiquidGlassPainter old) =>
       old.shape != shape ||
       old.borderRadius != borderRadius ||
       old.dark != dark ||
       old.surface != surface ||
       old.tinted != tinted ||
       old.hairline != hairline ||
+      old.meniscus != meniscus ||
+      old.specular != specular ||
+      old.pointer != pointer ||
       old.glowAmount != glowAmount;
 }

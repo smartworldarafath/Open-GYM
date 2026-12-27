@@ -1218,6 +1218,7 @@ class _NavBarState extends State<_NavBar> {
                   radius: h / 2,
                   surface: LiquidGlassSurface.hybrid,
                   floating: true,
+                  useBackdropShader: true,
                   tint: gc.bg.computeLuminance() < 0.5
                       ? const Color(0xFF1A1A1E).withValues(alpha: 0.24)
                       : Colors.white.withValues(alpha: 0.34),
