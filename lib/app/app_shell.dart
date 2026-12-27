@@ -554,7 +554,9 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver, Single
                     right: 0,
                     bottom: 0,
                     child: EdgeBlur(
-                        top: false, height: 128 + MediaQuery.viewPaddingOf(context).bottom + (parked ? _pillSpace : 0)),
+                        top: false,
+                        blur: false,
+                        height: 128 + MediaQuery.viewPaddingOf(context).bottom + (parked ? _pillSpace : 0)),
                   ),
                 if (!wide) Positioned.fill(child: IgnorePointer(child: SnowLayer(active: _snowing(context), still: _still(context), bar: _snowBar(context), front: false))),
                 if (fit.showNav && !wide && MediaQuery.viewInsetsOf(context).bottom < 60) ...[
@@ -981,7 +983,7 @@ class _CollapsedBar extends StatelessWidget {
     final height = top + 88;
     final bg = context.gc.bg;
     final blur = Stack(children: [
-      EdgeBlur(height: height, sigma: 14),
+      EdgeBlur(height: height, sigma: 14, blur: false),
       SizedBox(
         height: height,
         width: double.infinity,
@@ -1216,12 +1218,12 @@ class _NavBarState extends State<_NavBar> {
               Positioned.fill(
                 child: LiquidGlassBox(
                   radius: h / 2,
-                  surface: LiquidGlassSurface.hybrid,
+                  surface: LiquidGlassSurface.liquid,
                   floating: true,
                   blurBackdrop: true,
                   tint: gc.bg.computeLuminance() < 0.5
-                      ? const Color(0xFF1A1A1E).withValues(alpha: 0.42)
-                      : Colors.white.withValues(alpha: 0.52),
+                      ? const Color(0xFF1A1A1E).withValues(alpha: 0.50)
+                      : Colors.white.withValues(alpha: 0.58),
                   child: const SizedBox.expand(),
                 ),
               ),
@@ -1230,11 +1232,13 @@ class _NavBarState extends State<_NavBar> {
                 right: 14,
                 top: 0,
                 bottom: 0,
-                child: _LiquidPill(
-                  left: _slotX(_selectedIndex) - _gap * 0.2,
-                  dragLeft: drag == null ? null : drag - _iw / 2 - _gap * 0.2,
-                  width: _iw + _gap * 0.4,
-                  color: gc.text.withValues(alpha: fit.dark ? 0.13 : 0.08),
+                child: RepaintBoundary(
+                  child: _LiquidPill(
+                    left: _slotX(_selectedIndex) - _gap * 0.2,
+                    dragLeft: drag == null ? null : drag - _iw / 2 - _gap * 0.2,
+                    width: _iw + _gap * 0.4,
+                    color: gc.text.withValues(alpha: fit.dark ? 0.13 : 0.08),
+                  ),
                 ),
               ),
               Positioned(
@@ -1320,13 +1324,17 @@ class _NavBarState extends State<_NavBar> {
                   tween: Tween(begin: selected ? 1 : 0, end: selected ? 1 : 0),
                   duration: const Duration(milliseconds: 200),
                   curve: Curves.easeOut,
-                  builder: (context, v, _) => Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Opacity(opacity: 0.72 * (1 - v), child: Icon(icon, size: 24, color: color)),
-                      Opacity(opacity: v, child: Icon(iconFill, size: 24, color: color)),
-                    ],
-                  ),
+                  builder: (context, v, _) {
+                    if (v >= 0.999) return Icon(iconFill, size: 24, color: color);
+                    if (v <= 0.001) return Icon(icon, size: 24, color: color.withValues(alpha: color.a * 0.72));
+                    return Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        Opacity(opacity: 0.72 * (1 - v), child: Icon(icon, size: 24, color: color)),
+                        Opacity(opacity: v, child: Icon(iconFill, size: 24, color: color)),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
@@ -1436,7 +1444,7 @@ class _LiquidPillState extends State<_LiquidPill> with TickerProviderStateMixin 
         final base = Color.lerp(widget.color, widget.color.withValues(alpha: (widget.color.a * 2.4).clamp(0.0, 1.0)), lift)!;
         final grow = 6 * lift;
         final inset = 10 + 8 * (1 - squash) - 5 * lift;
-        final isMoving = drag != null || (_move.value > 0.02 && _move.value < 0.98);
+        final isDark = base.computeLuminance() <= 0.5;
         return Stack(
           clipBehavior: Clip.none,
           children: [
@@ -1445,23 +1453,32 @@ class _LiquidPillState extends State<_LiquidPill> with TickerProviderStateMixin 
               width: r - l + 2 * grow,
               top: inset,
               bottom: inset,
-              child: isMoving || lift > 0.04
-                  ? LiquidGlassBox(
-                      radius: 100,
-                      surface: LiquidGlassSurface.clear,
-                      floating: true,
-                      child: const SizedBox.expand(),
-                    )
-                  : DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(100),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: base.computeLuminance() > 0.5 ? 0.22 : 0.14),
-                          width: 0.75,
-                        ),
-                        color: base,
-                      ),
-                    ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(100),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: (isDark ? 0.12 : 0.22) + 0.16 * lift),
+                    width: 0.75 + 0.25 * lift,
+                  ),
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color.alphaBlend(Colors.white.withValues(alpha: 0.08 + 0.12 * lift), base),
+                      base,
+                    ],
+                  ),
+                  boxShadow: lift <= 0.001
+                      ? null
+                      : [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.28 * lift),
+                            blurRadius: 22,
+                            offset: const Offset(0, 8),
+                          ),
+                        ],
+                ),
+              ),
             ),
           ],
         );

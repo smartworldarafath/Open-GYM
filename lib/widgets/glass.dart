@@ -259,7 +259,7 @@ class _GlassDialogRoute<T> extends DialogRoute<T> with _GlassCount<T> {
 final ValueNotifier<double?> edgeBlurRaster = ValueNotifier(null);
 
 class EdgeBlur extends StatefulWidget {
-  const EdgeBlur({super.key, required this.height, this.top = true, this.sigma = 16, this.shade = 1, this.hold = 0});
+  const EdgeBlur({super.key, required this.height, this.top = true, this.sigma = 16, this.shade = 1, this.hold = 0, this.blur = true});
 
   final double height;
   final bool top;
@@ -267,6 +267,8 @@ class EdgeBlur extends StatefulWidget {
   final double shade;
   /// Fraction of [height] (0..0.75) that holds strong scrim/blur before feathering out.
   final double hold;
+  /// Set `false` to keep the smooth gradient scrim without an overlapping GPU `BackdropFilter` pass.
+  final bool blur;
 
   @override
   State<EdgeBlur> createState() => _EdgeBlurState();
@@ -345,8 +347,8 @@ class _EdgeBlurState extends State<EdgeBlur> {
         height: widget.height,
         child: Stack(
           children: [
-            if (!blurEffects)
-              const SizedBox.shrink()
+            if (!blurEffects || !widget.blur)
+              const SizedBox.expand()
             else if (program != null)
               for (final f in _layers(program, edgeBlurRaster.value ?? MediaQuery.devicePixelRatioOf(context)))
                 Positioned.fill(
@@ -362,7 +364,7 @@ class _EdgeBlurState extends State<EdgeBlur> {
                     end: widget.top ? Alignment.bottomCenter : Alignment.topCenter,
                     colors: [
                       for (final a in widget.hold > 0
-                          ? const [0.96, 0.92, 0.72, 0.42, 0.14, 0.0]
+                          ? const [1.0, 0.98, 0.80, 0.48, 0.16, 0.0]
                           : const [0.82, 0.62, 0.38, 0.17, 0.05, 0.0])
                         gc.bg.withValues(alpha: (a * widget.shade).clamp(0.0, 1.0)),
                     ],

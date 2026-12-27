@@ -799,6 +799,8 @@ Widget _buildGlassBody({
       ? ClipOval(child: innerStack)
       : ClipRRect(borderRadius: borderRadius, child: innerStack);
 
+  // Only allocate an offscreen GPU shadow on floating overlay surfaces (dock, popups, menus).
+  // Inline scrolling pills skip per-pill blurRadius shadows to match GymMane's 120Hz frame budget.
   final shadow = floatingShadow
       ? [
           BoxShadow(
@@ -807,13 +809,7 @@ Widget _buildGlassBody({
             offset: const Offset(0, 8),
           ),
         ]
-      : [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.28 : 0.06),
-            blurRadius: dark ? 14 : 10,
-            offset: const Offset(0, 4),
-          ),
-        ];
+      : null;
 
   // No RepaintBoundary here: Impeller BackdropFilter inside RepaintBoundary samples empty alpha (0,0,0,0) on fade/scroll!
   return DecoratedBox(

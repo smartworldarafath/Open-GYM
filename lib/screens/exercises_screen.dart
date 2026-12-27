@@ -167,7 +167,7 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
   }
 
   Widget _header(BuildContext context, GymColors gc, int count, double pad, double searchTop, double chipsTop) {
-    final blur = EdgeBlur(height: pad + 96, sigma: 16, shade: 1.0, hold: 0.62);
+    final blur = EdgeBlur(height: pad + 96, sigma: 16, shade: 1.0, hold: 0.62, blur: false);
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth;
       return AnimatedBuilder(

@@ -411,6 +411,7 @@ class MainActivity : FlutterActivity() {
     private fun setHighRefresh(on: Boolean) {
         val d = currentDisplay() ?: return
         val params = window.attributes
+        val targetRate: Float
         if (on) {
             val now = d.mode
             val best = d.supportedModes
@@ -418,11 +419,18 @@ class MainActivity : FlutterActivity() {
                 .maxByOrNull { it.refreshRate } ?: return
             params.preferredDisplayModeId = best.modeId
             params.preferredRefreshRate = best.refreshRate
+            targetRate = best.refreshRate
         } else {
             params.preferredDisplayModeId = 0
             params.preferredRefreshRate = 0f
+            targetRate = 0f
         }
         window.attributes = params
+        if (Build.VERSION.SDK_INT >= 35) {
+            runCatching { window.setFrameRatePowerSavingsBalanced(!on) }
+        }
+        applySurfaceFrameRate(targetRate)
+        window.decorView.post { applySurfaceFrameRate(targetRate) }
     }
 
     @Deprecated("Deprecated in Java")
@@ -501,19 +509,25 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun applySurfaceFrameRate(rate: Float) {
+        if (Build.VERSION.SDK_INT >= 35) {
+            runCatching { window.decorView.setRequestedFrameRate(if (rate > 0f) rate else View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT) }
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
         val sv = findSurfaceView(window.decorView) ?: return
+        if (Build.VERSION.SDK_INT >= 35) {
+            runCatching { sv.setRequestedFrameRate(if (rate > 0f) rate else View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT) }
+        }
         val surface = sv.holder?.surface ?: return
         if (!surface.isValid) return
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 surface.setFrameRate(
                     rate,
-                    Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                    Surface.FRAME_RATE_COMPATIBILITY_DEFAULT,
                     Surface.CHANGE_FRAME_RATE_ALWAYS,
                 )
             } else {
-                surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)
+                surface.setFrameRate(rate, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
             }
         } catch (_: Exception) {
         }
@@ -545,8 +559,12 @@ class MainActivity : FlutterActivity() {
                             params.preferredRefreshRate = bestMode.refreshRate
                             window.attributes = params
                         }
+                        if (Build.VERSION.SDK_INT >= 35) {
+                            runCatching { window.setFrameRatePowerSavingsBalanced(false) }
+                        }
                         applySurfaceFrameRate(bestMode.refreshRate)
                         window.decorView.post { applySurfaceFrameRate(bestMode.refreshRate) }
+                        window.decorView.postDelayed({ applySurfaceFrameRate(bestMode.refreshRate) }, 250)
                     }
                 }
             } catch (_: Exception) {
