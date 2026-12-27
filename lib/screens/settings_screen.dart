@@ -1509,26 +1509,17 @@ class SettingsScreen extends StatelessWidget {
             _rowIcon(gc, PhosphorIconsRegular.circleHalf),
             Text(t.widgetOpacity, style: AppTheme.f(14.5, weight: FontWeight.w500, color: gc.text)),
             Expanded(
-              child: SliderTheme(
-                data: SliderThemeData(
-                  trackHeight: 4,
-                  activeTrackColor: gc.text,
-                  inactiveTrackColor: gc.bgRaised2,
-                  thumbColor: gc.text,
-                  overlayColor: gc.text.withValues(alpha: 0.08),
-                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-                  trackShape: const RoundedRectSliderTrackShape(),
-                ),
-                child: Slider(
-                  value: fit.widgetOpacity.toDouble(),
-                  max: 100,
-                  divisions: 20,
-                  onChanged: (v) => fit.setWidgetOpacity(v.round(), save: false),
-                  onChangeEnd: (v) {
-                    fit.setWidgetOpacity(v.round());
-                    fit.refreshWidgets();
-                  },
-                ),
+              child: LiquidGlassSlider(
+                value: fit.widgetOpacity.toDouble(),
+                min: 0,
+                max: 100,
+                divisions: 20,
+                accent: gc.ember,
+                onChanged: (v) => fit.setWidgetOpacity(v.round(), save: false),
+                onChangeEnd: (v) {
+                  fit.setWidgetOpacity(v.round());
+                  fit.refreshWidgets();
+                },
               ),
             ),
             SizedBox(

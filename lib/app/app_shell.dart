@@ -66,6 +66,7 @@ import '../widgets/dialogs.dart';
 import '../widgets/rest_glow.dart';
 import '../widgets/steps_card.dart';
 import '../widgets/glass.dart';
+import '../widgets/liquid_glass.dart';
 import '../widgets/health_cards.dart';
 import '../widgets/liquid_notch.dart';
 import '../widgets/start_countdown.dart';
@@ -1213,22 +1214,12 @@ class _NavBarState extends State<_NavBar> {
             clipBehavior: Clip.none,
             children: [
               Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(h / 2),
-                    boxShadow: [
-                      BoxShadow(
-                          color: fit.dark ? const Color(0x66000000) : const Color(0x2E5A4632),
-                          blurRadius: 28,
-                          offset: const Offset(0, 10)),
-                    ],
-                  ),
-                  child: GlassSurface(
-                    radius: h / 2,
-                    blur: 30,
-                    tint: fit.dark ? const Color(0xFF131313).withValues(alpha: 0.72) : null,
-                    child: const SizedBox.expand(),
-                  ),
+                child: LiquidGlassBox(
+                  radius: h / 2,
+                  surface: LiquidGlassSurface.hybrid,
+                  floating: true,
+                  tint: fit.dark ? const Color(0xFF1A1A1E).withValues(alpha: 0.42) : null,
+                  child: const SizedBox.expand(),
                 ),
               ),
               Positioned(
@@ -1460,6 +1451,7 @@ class _LiquidPillState extends State<_LiquidPill> with TickerProviderStateMixin 
         final base = Color.lerp(widget.color, widget.color.withValues(alpha: (widget.color.a * 2.4).clamp(0.0, 1.0)), lift)!;
         final grow = 6 * lift;
         final inset = 10 + 8 * (1 - squash) - 5 * lift;
+        final isMoving = drag != null || (_move.value > 0.02 && _move.value < 0.98);
         return Stack(
           clipBehavior: Clip.none,
           children: [
@@ -1468,23 +1460,21 @@ class _LiquidPillState extends State<_LiquidPill> with TickerProviderStateMixin 
               width: r - l + 2 * grow,
               top: inset,
               bottom: inset,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(100),
-                  border: Border.all(color: Colors.white.withValues(alpha: 0.16 * lift), width: 1),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Color.alphaBlend(Colors.white.withValues(alpha: 0.12 * lift), base),
-                      base,
-                    ],
-                  ),
-                  boxShadow: lift <= 0
-                      ? null
-                      : [BoxShadow(color: Colors.black.withValues(alpha: 0.28 * lift), blurRadius: 22, offset: const Offset(0, 8))],
-                ),
-              ),
+              child: isMoving || lift > 0.06
+                  ? LiquidGlassBox(
+                      radius: 100,
+                      surface: LiquidGlassSurface.liquid,
+                      floating: lift > 0.15,
+                      tint: lift > 0.1 ? null : base.withValues(alpha: (base.a * 0.55).clamp(0.0, 0.25)),
+                      child: const SizedBox.expand(),
+                    )
+                  : DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(100),
+                        border: Border.all(color: Colors.white.withValues(alpha: 0.14), width: 0.75),
+                        color: base,
+                      ),
+                    ),
             ),
           ],
         );

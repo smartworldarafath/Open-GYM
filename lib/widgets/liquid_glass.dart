@@ -3,86 +3,499 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 import 'glass.dart' show blurEffects;
 import 'svg_icon.dart';
 
-/// Authentic Flutter port of bilalgursen/liquid-glass
+export 'liquid_glass_controls.dart';
+
+/// Real GPU-shader Flutter port of bilalgursen/liquid-glass
 /// (https://liquidglass.onemorethink.dev/docs | github.com/bilalgursen/liquid-glass)
 ///
-/// Exact optical constants taken from `glass-surface.tsx` & `engine.ts`:
-/// - `FROSTED`: frost=10, light(gamma=1.4, lift=128/255, gain=0.55, sat=1.2, shine=0.198, sheen=0.099, hairline=0.38)
-///              dark(gamma=0.8, lift=30/255, gain=0.83, sat=1.3, shine=0.275, sheen=0.0825, hairline=0.46)
-/// - `HYBRID` (default): shine x 1.5, dark(gain=0.62, curve=0.34), pointer-following rim + press GLOW/LIGHT
-/// - `PANEL_DARK`: #333333 at 0.70 alpha (controls) / #000000 at 0.60 alpha (liquid)
-/// - `Switch`: travelling frosted white pill knob that swells into a clear refracting lens on move
-/// - Spring physics: PRESS (omega=16, zeta=0.6), HOVER/SWELL bounce, Switch (omega=15, zeta=0.7)
-/// - Respects Settings > Performance `blurEffects` toggle with clean crisp fallback.
+/// Runs `assets/shaders/liquid_glass.frag` directly via Impeller `ui.ImageFilter.shader`
+/// inside `BackdropFilter` so every glass surface gets:
+/// - True per-pixel Snell's-law bezel refraction warping live pixels behind it
+/// - True spectral chromatic dispersion (RGB prism color split along curved rims)
+/// - Exact capsule/rounded-rect SDF normal + inner bevel shading
+/// - Exact Rec.709 tone/vibrancy lift + `HYBRID`/`LIQUID` specular rim & echo reflection
+/// - Subtle warm bottom caustic (`vec3(1.0, 0.92, 0.86)`) + outer flanking hairline
+/// - Interactive pointer-originated press `GLOW` + `LIGHT` + wobbly gel spring
+/// - Clean Skia/Web & `blurEffects == false` fallback.
 
 enum LiquidGlassSurface { hybrid, frosted, liquid, clear }
 
+class _LiquidGlassShaderCache {
+  static Future<ui.FragmentProgram?>? _loading;
+  static ui.FragmentProgram? program;
+  static final _listeners = <VoidCallback>{};
+
+  static bool get supported => ui.ImageFilter.isShaderFilterSupported;
+
+  static void ensureLoaded(VoidCallback onReady) {
+    if (program != null || !supported) return;
+    _listeners.add(onReady);
+    _loading ??= ui.FragmentProgram.fromAsset('assets/shaders/liquid_glass.frag').then<ui.FragmentProgram?>((p) {
+      program = p;
+      for (final fn in List<VoidCallback>.from(_listeners)) {
+        fn();
+      }
+      _listeners.clear();
+      return p;
+    }, onError: (_) {
+      _listeners.clear();
+      return null;
+    });
+  }
+
+  static void removeListener(VoidCallback fn) => _listeners.remove(fn);
+}
+
 class _GlassTokens {
   static const double frostSigma = 10.0;
-
-  // FROSTED light & dark constants from glass-surface.tsx
-  static const double lightLift = 128.0 / 255.0;
-  static const double lightGain = 0.55;
-  static const double lightSat = 1.20;
   static const double lightShine = 0.198;
-  static const double lightSheen = 0.099;
-  static const double lightHairline = 0.38;
-  static const double lightHairlineCap = 0.30;
-
-  static const double darkLift = 30.0 / 255.0;
-  static const double darkGain = 0.83;
-  static const double darkHybridGain = 0.62;
-  static const double darkSat = 1.30;
   static const double darkShine = 0.275;
+  static const double lightSheen = 0.099;
   static const double darkSheen = 0.0825;
+  static const double lightHairline = 0.38;
   static const double darkHairline = 0.46;
-
-  // HYBRID multiplier
   static const double hybridShineMul = 1.5;
+}
 
-  // PANEL_DARK
-  static const Color panelDarkControls = Color(0xFF333333);
-  static const Color panelDarkLiquid = Color(0xFF000000);
+/// GPU BackdropFilter powered by `assets/shaders/liquid_glass.frag`.
+class _LiquidGlassShaderBackdrop extends StatefulWidget {
+  const _LiquidGlassShaderBackdrop({
+    required this.radius,
+    required this.shape,
+    required this.dark,
+    required this.tinted,
+    required this.tint,
+    required this.surface,
+    required this.pointer,
+    required this.glowAmount,
+    required this.blur,
+  });
 
-  // Builds a saturation + subtle tone ColorFilter matching frosted/hybrid faceGlass
-  static ui.ColorFilter toneFilter({
-    required bool dark,
-    required LiquidGlassSurface surface,
-  }) {
-    if (surface == LiquidGlassSurface.clear) {
-      return const ui.ColorFilter.mode(Colors.transparent, BlendMode.dst);
+  final double radius;
+  final BoxShape shape;
+  final bool dark;
+  final bool tinted;
+  final Color? tint;
+  final LiquidGlassSurface surface;
+  final Offset pointer;
+  final double glowAmount;
+  final double blur;
+
+  @override
+  State<_LiquidGlassShaderBackdrop> createState() => _LiquidGlassShaderBackdropState();
+}
+
+class _LiquidGlassShaderBackdropState extends State<_LiquidGlassShaderBackdrop> {
+  ui.FragmentShader? _shader;
+  ScrollPosition? _scrollPos;
+
+  @override
+  void initState() {
+    super.initState();
+    _LiquidGlassShaderCache.ensureLoaded(_onReady);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = Scrollable.maybeOf(context)?.position;
+    if (next != _scrollPos) {
+      _scrollPos = next;
     }
-    final sat = dark ? darkSat : lightSat;
-    final gain = dark
-        ? (surface == LiquidGlassSurface.hybrid ? darkHybridGain : darkGain)
-        : lightGain;
-    final lift = (dark ? darkLift * 0.45 : lightLift * 0.38) * 255.0;
+  }
 
-    // Rec.709 luminance weights matching engine.ts `faceLuma`
-    const lr = 0.2126;
-    const lg = 0.7152;
-    const lb = 0.0722;
-    final sr = (1.0 - sat) * lr;
-    final sg = (1.0 - sat) * lg;
-    final sb = (1.0 - sat) * lb;
+  void _onReady() {
+    if (mounted) setState(() {});
+  }
 
-    return ui.ColorFilter.matrix(<double>[
-      (sr + sat) * gain, sg * gain, sb * gain, 0, lift,
-      sr * gain, (sg + sat) * gain, sb * gain, 0, lift,
-      sr * gain, sg * gain, (sb + sat) * gain, 0, lift,
-      0, 0, 0, 1, 0,
-    ]);
+  @override
+  void dispose() {
+    _LiquidGlassShaderCache.removeListener(_onReady);
+    _shader?.dispose();
+    _shader = null;
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final useBlur = blurEffects && widget.blur > 0;
+    final prog = _LiquidGlassShaderCache.program;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+
+    // Fallback path when shaders unavailable (Web/Skia) or Performance Saver mode (`blurEffects == false`)
+    if (!useBlur || !_LiquidGlassShaderCache.supported || prog == null) {
+      final fallbackColor = widget.tint ??
+          (widget.tinted
+              ? (widget.dark ? Colors.white.withValues(alpha: 0.90) : const Color(0xFF1A1713))
+              : (widget.dark
+                  ? Colors.white.withValues(alpha: useBlur ? 0.11 : 0.15)
+                  : Colors.white.withValues(alpha: useBlur ? 0.44 : 0.86)));
+      final child = DecoratedBox(
+        decoration: BoxDecoration(
+          shape: widget.shape,
+          borderRadius: widget.shape == BoxShape.circle ? null : BorderRadius.circular(widget.radius),
+          color: fallbackColor,
+        ),
+        child: const SizedBox.expand(),
+      );
+      if (!useBlur) return child;
+      return BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: widget.blur, sigmaY: widget.blur),
+        child: child,
+      );
+    }
+
+    _shader ??= prog.fragmentShader();
+    final shader = _shader!;
+
+    final c = widget.tint;
+    final hasTint = c != null || widget.tinted;
+    final tintColor = c ?? (widget.dark ? Colors.white : const Color(0xFF1A1713));
+    final tintAlpha = c != null ? c.a : (widget.tinted ? 0.88 : 0.0);
+
+    final (frost, refract, split) = switch (widget.surface) {
+      LiquidGlassSurface.clear => (0.0, 1.38, 0.26),
+      LiquidGlassSurface.liquid => (0.02, 1.28, 0.24),
+      LiquidGlassSurface.hybrid => (0.08, 1.08, 0.20),
+      LiquidGlassSurface.frosted => (0.52, 0.72, 0.14),
+    };
+
+    return _ShaderBackdropRenderObjectWidget(
+      shader: shader,
+      scrollPosition: _scrollPos,
+      radius: widget.radius,
+      isCircle: widget.shape == BoxShape.circle,
+      dpr: dpr,
+      dark: widget.dark,
+      tinted: widget.tinted,
+      tintR: hasTint ? tintColor.r : 0.0,
+      tintG: hasTint ? tintColor.g : 0.0,
+      tintB: hasTint ? tintColor.b : 0.0,
+      tintA: hasTint ? tintAlpha : 0.0,
+      pointer: widget.pointer,
+      glowAmount: widget.glowAmount,
+      refract: refract,
+      frost: frost,
+      split: split,
+      child: const SizedBox.expand(),
+    );
+  }
+}
+
+/// Custom RenderProxyBox that binds exact screen-space `uRect` (in physical px)
+/// directly inside `paint()` on every frame (including 120Hz/144Hz scrolling and springs)
+/// with zero `setState` overhead.
+class _ShaderBackdropRenderObjectWidget extends SingleChildRenderObjectWidget {
+  const _ShaderBackdropRenderObjectWidget({
+    required this.shader,
+    required this.scrollPosition,
+    required this.radius,
+    required this.isCircle,
+    required this.dpr,
+    required this.dark,
+    required this.tinted,
+    required this.tintR,
+    required this.tintG,
+    required this.tintB,
+    required this.tintA,
+    required this.pointer,
+    required this.glowAmount,
+    required this.refract,
+    required this.frost,
+    required this.split,
+    super.child,
+  });
+
+  final ui.FragmentShader shader;
+  final ScrollPosition? scrollPosition;
+  final double radius;
+  final bool isCircle;
+  final double dpr;
+  final bool dark;
+  final bool tinted;
+  final double tintR;
+  final double tintG;
+  final double tintB;
+  final double tintA;
+  final Offset pointer;
+  final double glowAmount;
+  final double refract;
+  final double frost;
+  final double split;
+
+  @override
+  _RenderLiquidGlassBackdrop createRenderObject(BuildContext context) {
+    return _RenderLiquidGlassBackdrop(
+      shader: shader,
+      scrollPosition: scrollPosition,
+      radius: radius,
+      isCircle: isCircle,
+      dpr: dpr,
+      dark: dark,
+      tinted: tinted,
+      tintR: tintR,
+      tintG: tintG,
+      tintB: tintB,
+      tintA: tintA,
+      pointer: pointer,
+      glowAmount: glowAmount,
+      refract: refract,
+      frost: frost,
+      split: split,
+    );
+  }
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderLiquidGlassBackdrop ro) {
+    ro.update(
+      shader: shader,
+      scrollPosition: scrollPosition,
+      radius: radius,
+      isCircle: isCircle,
+      dpr: dpr,
+      dark: dark,
+      tinted: tinted,
+      tintR: tintR,
+      tintG: tintG,
+      tintB: tintB,
+      tintA: tintA,
+      pointer: pointer,
+      glowAmount: glowAmount,
+      refract: refract,
+      frost: frost,
+      split: split,
+    );
+  }
+}
+
+class _RenderLiquidGlassBackdrop extends RenderProxyBox {
+  _RenderLiquidGlassBackdrop({
+    required ui.FragmentShader shader,
+    required ScrollPosition? scrollPosition,
+    required double radius,
+    required bool isCircle,
+    required double dpr,
+    required bool dark,
+    required bool tinted,
+    required double tintR,
+    required double tintG,
+    required double tintB,
+    required double tintA,
+    required Offset pointer,
+    required double glowAmount,
+    required double refract,
+    required double frost,
+    required double split,
+  })  : _shader = shader,
+        _scrollPosition = scrollPosition,
+        _radius = radius,
+        _isCircle = isCircle,
+        _dpr = dpr,
+        _dark = dark,
+        _tinted = tinted,
+        _tintR = tintR,
+        _tintG = tintG,
+        _tintB = tintB,
+        _tintA = tintA,
+        _pointer = pointer,
+        _glowAmount = glowAmount,
+        _refract = refract,
+        _frost = frost,
+        _split = split;
+
+  ui.FragmentShader _shader;
+  ScrollPosition? _scrollPosition;
+  double _radius;
+  bool _isCircle;
+  double _dpr;
+  bool _dark;
+  bool _tinted;
+  double _tintR;
+  double _tintG;
+  double _tintB;
+  double _tintA;
+  Offset _pointer;
+  double _glowAmount;
+  double _refract;
+  double _frost;
+  double _split;
+
+  Rect? _lastGlobalRect;
+  bool _trackingScheduled = false;
+  int _settleFramesLeft = 0;
+
+  void _onScroll() {
+    if (attached) {
+      _armTracker(12);
+      markNeedsPaint();
+    }
+  }
+
+  void _armTracker(int frames) {
+    if (frames > _settleFramesLeft) _settleFramesLeft = frames;
+    if (_trackingScheduled || !attached) return;
+    _trackingScheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback(_checkTransform);
+  }
+
+  void _checkTransform(Duration _) {
+    _trackingScheduled = false;
+    if (!attached || !hasSize || size.isEmpty) return;
+    final rect = MatrixUtils.transformRect(getTransformTo(null), Offset.zero & size);
+    final prev = _lastGlobalRect;
+    final moved = prev == null ||
+        (rect.left - prev.left).abs() > 0.25 ||
+        (rect.top - prev.top).abs() > 0.25 ||
+        (rect.width - prev.width).abs() > 0.25 ||
+        (rect.height - prev.height).abs() > 0.25;
+    if (moved) {
+      _settleFramesLeft = 6;
+      markNeedsPaint();
+    } else if (_settleFramesLeft > 0) {
+      _settleFramesLeft--;
+    }
+    if (_settleFramesLeft > 0 && attached) {
+      _trackingScheduled = true;
+      SchedulerBinding.instance.addPostFrameCallback(_checkTransform);
+    }
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _scrollPosition?.addListener(_onScroll);
+    // Track ancestor Entrance / SlideTransition / Tab transitions until settled (0 CPU at rest!).
+    _armTracker(36);
+  }
+
+  @override
+  void detach() {
+    _scrollPosition?.removeListener(_onScroll);
+    _settleFramesLeft = 0;
+    super.detach();
+  }
+
+  void update({
+    required ui.FragmentShader shader,
+    required ScrollPosition? scrollPosition,
+    required double radius,
+    required bool isCircle,
+    required double dpr,
+    required bool dark,
+    required bool tinted,
+    required double tintR,
+    required double tintG,
+    required double tintB,
+    required double tintA,
+    required Offset pointer,
+    required double glowAmount,
+    required double refract,
+    required double frost,
+    required double split,
+  }) {
+    if (_scrollPosition != scrollPosition) {
+      if (attached) _scrollPosition?.removeListener(_onScroll);
+      _scrollPosition = scrollPosition;
+      if (attached) _scrollPosition?.addListener(_onScroll);
+    }
+    final changed = !identical(_shader, shader) ||
+        _radius != radius ||
+        _isCircle != isCircle ||
+        _dpr != dpr ||
+        _dark != dark ||
+        _tinted != tinted ||
+        _tintR != tintR ||
+        _tintG != tintG ||
+        _tintB != tintB ||
+        _tintA != tintA ||
+        _pointer != pointer ||
+        _glowAmount != glowAmount ||
+        _refract != refract ||
+        _frost != frost ||
+        _split != split;
+    _shader = shader;
+    _radius = radius;
+    _isCircle = isCircle;
+    _dpr = dpr;
+    _dark = dark;
+    _tinted = tinted;
+    _tintR = tintR;
+    _tintG = tintG;
+    _tintB = tintB;
+    _tintA = tintA;
+    _pointer = pointer;
+    _glowAmount = glowAmount;
+    _refract = refract;
+    _frost = frost;
+    _split = split;
+    if (changed) markNeedsPaint();
+  }
+
+  @override
+  bool get alwaysNeedsCompositing => true;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (size.isEmpty) {
+      super.paint(context, offset);
+      return;
+    }
+
+    // Exact global screen rect in physical pixels (handles Scrollable, AnimatedScale, transforms!)
+    final Matrix4 xform = getTransformTo(null);
+    final Rect globalRect = MatrixUtils.transformRect(xform, Offset.zero & size);
+    final prev = _lastGlobalRect;
+    final moved = prev != null &&
+        ((globalRect.left - prev.left).abs() > 0.25 ||
+            (globalRect.top - prev.top).abs() > 0.25 ||
+            (globalRect.width - prev.width).abs() > 0.25 ||
+            (globalRect.height - prev.height).abs() > 0.25);
+    _lastGlobalRect = globalRect;
+    if (moved) _armTracker(8);
+
+    final double w = math.max(globalRect.width, 1.0);
+    final double h = math.max(globalRect.height, 1.0);
+    final double maxR = math.min(w, h) * 0.5;
+    final double rPx = (_isCircle ? maxR : math.min(_radius, maxR)) * _dpr;
+
+    // Float indices 0..1 are auto-bound to `uTexSize` by Flutter Impeller.
+    _shader
+      ..setFloat(2, globalRect.left * _dpr)
+      ..setFloat(3, globalRect.top * _dpr)
+      ..setFloat(4, w * _dpr)
+      ..setFloat(5, h * _dpr)
+      ..setFloat(6, rPx)
+      ..setFloat(7, _dpr)
+      ..setFloat(8, _dark ? 1.0 : 0.0)
+      ..setFloat(9, _tinted ? 1.0 : 0.0)
+      ..setFloat(10, _tintR)
+      ..setFloat(11, _tintG)
+      ..setFloat(12, _tintB)
+      ..setFloat(13, _tintA)
+      ..setFloat(14, _pointer.dx.clamp(0.0, 1.0))
+      ..setFloat(15, _pointer.dy.clamp(0.0, 1.0))
+      ..setFloat(16, _glowAmount.clamp(0.0, 1.0))
+      ..setFloat(17, _refract)
+      ..setFloat(18, _frost)
+      ..setFloat(19, _split);
+
+    final filterLayer = (layer as BackdropFilterLayer?) ?? BackdropFilterLayer();
+    filterLayer.filter = ui.ImageFilter.shader(_shader);
+    layer = filterLayer;
+    context.pushLayer(filterLayer, super.paint, offset);
   }
 }
 
 /// Interactive wrapper implementing bilalgursen/liquid-glass spring press swell
-/// and pointer-originated radial GLOW / LIGHT illumination.
+/// and pointer-originated normalized GLOW coordinates.
 class _GlassPressable extends StatefulWidget {
   const _GlassPressable({
     required this.builder,
@@ -91,7 +504,7 @@ class _GlassPressable extends StatefulWidget {
     this.scale = 0.965,
   });
 
-  final Widget Function(BuildContext context, bool pressed, Offset? localGlow, double glowAmount) builder;
+  final Widget Function(BuildContext context, bool pressed, Offset normPointer, double glowAmount) builder;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final double scale;
@@ -103,11 +516,11 @@ class _GlassPressable extends StatefulWidget {
 class _GlassPressableState extends State<_GlassPressable> with SingleTickerProviderStateMixin {
   late final AnimationController _glow = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 260),
+    duration: const Duration(milliseconds: 220),
     reverseDuration: const Duration(milliseconds: 420),
   );
   bool _pressed = false;
-  Offset? _tapPos;
+  Offset _normPos = const Offset(0.5, 0.5);
 
   @override
   void dispose() {
@@ -115,12 +528,19 @@ class _GlassPressableState extends State<_GlassPressable> with SingleTickerProvi
     super.dispose();
   }
 
+  void _updateNorm(Offset local) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize || box.size.isEmpty) return;
+    _normPos = Offset(
+      (local.dx / box.size.width).clamp(0.0, 1.0),
+      (local.dy / box.size.height).clamp(0.0, 1.0),
+    );
+  }
+
   void _down(TapDownDetails d) {
     if (widget.onTap == null) return;
-    setState(() {
-      _pressed = true;
-      _tapPos = d.localPosition;
-    });
+    _updateNorm(d.localPosition);
+    setState(() => _pressed = true);
     _glow.forward(from: 0);
   }
 
@@ -139,9 +559,9 @@ class _GlassPressableState extends State<_GlassPressable> with SingleTickerProvi
         final glowAmount = Curves.easeOutCubic.transform(_glow.value);
         return AnimatedScale(
           scale: _pressed ? widget.scale : 1.0,
-          duration: Duration(milliseconds: _pressed ? 95 : 320),
+          duration: Duration(milliseconds: _pressed ? 90 : 320),
           curve: _pressed ? Curves.easeOutCubic : const Cubic(0.22, 1.32, 0.36, 1.0),
-          child: widget.builder(context, _pressed, _tapPos, glowAmount),
+          child: widget.builder(context, _pressed, _normPos, glowAmount),
         );
       },
     );
@@ -162,11 +582,12 @@ class _GlassPressableState extends State<_GlassPressable> with SingleTickerProvi
   }
 }
 
-/// Core optical glass surface renderer ported verbatim from bilalgursen/liquid-glass.
+/// Core optical glass surface renderer backed by `assets/shaders/liquid_glass.frag`.
 Widget _buildGlassBody({
   required BuildContext context,
   required Widget? child,
   required BoxShape shape,
+  required double radius,
   required BorderRadius borderRadius,
   required double blur,
   required LiquidGlassSurface surface,
@@ -178,76 +599,33 @@ Widget _buildGlassBody({
   bool floatingShadow = false,
   EdgeInsetsGeometry? padding,
   AlignmentGeometry? alignment,
-  Offset? glowPos,
+  Offset normPointer = const Offset(0.5, 0.5),
   double glowAmount = 0,
 }) {
   final gc = context.gc;
   final dark = gc.bg.computeLuminance() < 0.5;
-  final useBlur = blurEffects && blur > 0 && surface != LiquidGlassSurface.clear;
-
-  final Color baseColor;
-  if (tint != null) {
-    baseColor = tint;
-  } else if (tintedMaterial) {
-    baseColor = gc.ember.withValues(alpha: dark ? 0.90 : 0.92);
-  } else {
-    baseColor = switch (surface) {
-      LiquidGlassSurface.liquid => dark
-          ? _GlassTokens.panelDarkLiquid.withValues(alpha: 0.52)
-          : Colors.white.withValues(alpha: 0.24),
-      LiquidGlassSurface.clear => dark
-          ? Colors.white.withValues(alpha: 0.06)
-          : Colors.white.withValues(alpha: 0.14),
-      LiquidGlassSurface.frosted => dark
-          ? _GlassTokens.panelDarkControls.withValues(alpha: 0.60)
-          : Colors.white.withValues(alpha: 0.54),
-      LiquidGlassSurface.hybrid => dark
-          ? _GlassTokens.panelDarkControls.withValues(alpha: 0.52)
-          : Colors.white.withValues(alpha: 0.42),
-    };
-  }
-
-  final fallbackColor = tint ??
-      (tintedMaterial
-          ? gc.ember
-          : (dark ? const Color(0xFF26262A) : Colors.white.withValues(alpha: 0.88)));
-
-  final ui.ImageFilter? filter = !useBlur
-      ? null
-      : (surface == LiquidGlassSurface.liquid || tintedMaterial
-          ? ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur)
-          : ui.ImageFilter.compose(
-              outer: _GlassTokens.toneFilter(dark: dark, surface: surface),
-              inner: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-            ));
+  final shaderActive = blurEffects && blur > 0 && _LiquidGlassShaderCache.supported && _LiquidGlassShaderCache.program != null;
 
   final innerStack = Stack(
     fit: StackFit.passthrough,
     children: [
-      // 1. Optical Backdrop Blur + Frost Tone Filter
+      // 1. REAL GPU Snell Refraction + Chromatic Dispersion + Bevel Specular Shader
       Positioned.fill(
-        child: filter != null
-            ? BackdropFilter(
-                filter: filter,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    shape: shape,
-                    borderRadius: shape == BoxShape.circle ? null : borderRadius,
-                    color: baseColor,
-                  ),
-                ),
-              )
-            : DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: shape,
-                  borderRadius: shape == BoxShape.circle ? null : borderRadius,
-                  color: fallbackColor,
-                ),
-              ),
+        child: _LiquidGlassShaderBackdrop(
+          radius: radius,
+          shape: shape,
+          dark: dark,
+          tinted: tintedMaterial,
+          tint: tint ?? (tintedMaterial ? gc.ember.withValues(alpha: dark ? 0.90 : 0.92) : null),
+          surface: surface,
+          pointer: normPointer,
+          glowAmount: glowAmount,
+          blur: blur,
+        ),
       ),
 
-      // 2. Top Meniscus Sheen (faceFinish top reflection + frosted softness)
-      if (meniscus)
+      // 2. Fallback sheen & rim painter ONLY when shader isn't active (Skia/Web or blur off)
+      if (!shaderActive && meniscus)
         Positioned.fill(
           child: IgnorePointer(
             child: DecoratedBox(
@@ -260,44 +638,28 @@ Widget _buildGlassBody({
                   colors: [
                     Colors.white.withValues(
                       alpha: tintedMaterial
-                          ? (dark ? 0.26 : 0.22)
+                          ? (dark ? 0.24 : 0.20)
                           : (dark ? _GlassTokens.darkSheen * 1.8 : _GlassTokens.lightSheen * 4.2),
                     ),
                     Colors.white.withValues(
                       alpha: tintedMaterial
-                          ? (dark ? 0.05 : 0.04)
+                          ? 0.04
                           : (dark ? _GlassTokens.darkSheen * 0.4 : _GlassTokens.lightSheen),
                     ),
                     Colors.transparent,
-                    Colors.white.withValues(alpha: dark ? 0.03 : 0.08),
                   ],
-                  stops: const [0.0, 0.36, 0.72, 1.0],
+                  stops: const [0.0, 0.36, 0.78],
                 ),
               ),
             ),
           ),
         ),
 
-      // 3. Pointer-originated radial GLOW + LIGHT (engine.ts)
-      if (glowAmount > 0.005)
+      if (!shaderActive && specular)
         Positioned.fill(
           child: IgnorePointer(
             child: CustomPaint(
-              painter: _LiquidGlassGlowPainter(
-                center: glowPos,
-                amount: glowAmount,
-                dark: dark,
-              ),
-            ),
-          ),
-        ),
-
-      // 4. bilalgursen Specular Rim, Inner Bevel Band, Warm Bottom Caustic & Hairline
-      if (specular)
-        Positioned.fill(
-          child: IgnorePointer(
-            child: CustomPaint(
-              painter: _LiquidGlassRimPainter(
+              painter: _FallbackRimPainter(
                 shape: shape,
                 borderRadius: borderRadius,
                 dark: dark,
@@ -310,7 +672,7 @@ Widget _buildGlassBody({
           ),
         ),
 
-      // 5. Content Layer
+      // 3. Content Layer
       if (child != null)
         alignment != null || padding != null
             ? Container(
@@ -329,15 +691,15 @@ Widget _buildGlassBody({
   final shadow = floatingShadow
       ? [
           BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.36 : 0.12),
+            color: Colors.black.withValues(alpha: dark ? 0.42 : 0.14),
             blurRadius: 24,
             offset: const Offset(0, 8),
           ),
         ]
       : [
           BoxShadow(
-            color: Colors.black.withValues(alpha: dark ? 0.24 : 0.055),
-            blurRadius: dark ? 14 : 9,
+            color: Colors.black.withValues(alpha: dark ? 0.28 : 0.06),
+            blurRadius: dark ? 14 : 10,
             offset: const Offset(0, 4),
           ),
         ];
@@ -352,7 +714,7 @@ Widget _buildGlassBody({
   );
 }
 
-/// Optical Liquid Glass Container / Card / Pill / Badge.
+/// Real GPU-Refracting Liquid Glass Container / Card / Pill / Badge.
 class LiquidGlassBox extends StatelessWidget {
   const LiquidGlassBox({
     super.key,
@@ -400,14 +762,14 @@ class LiquidGlassBox extends StatelessWidget {
     final br = shape == BoxShape.circle
         ? BorderRadius.circular(999)
         : (borderRadius ?? BorderRadius.circular(radius));
-    // Default vertical centering when explicit height is provided so pill text never pins to top.
     final resolvedAlign = alignment ?? (height != null ? Alignment.center : null);
 
-    Widget wrap(Offset? glowPos, double glowAmount) {
+    Widget wrap(Offset normPointer, double glowAmount) {
       Widget body = _buildGlassBody(
         context: context,
         child: child,
         shape: shape,
+        radius: radius,
         borderRadius: br,
         blur: blur,
         surface: surface,
@@ -418,7 +780,7 @@ class LiquidGlassBox extends StatelessWidget {
         floatingShadow: floating,
         padding: padding,
         alignment: resolvedAlign,
-        glowPos: glowPos,
+        normPointer: normPointer,
         glowAmount: glowAmount,
       );
       if (width != null || height != null) {
@@ -432,15 +794,15 @@ class LiquidGlassBox extends StatelessWidget {
         onTap: onTap ?? () {},
         onLongPress: onLongPress,
         scale: 0.96,
-        builder: (context, _, glowPos, glowAmount) => wrap(glowPos, glowAmount),
+        builder: (context, _, normPointer, glowAmount) => wrap(normPointer, glowAmount),
       );
     }
 
-    return wrap(null, 0);
+    return wrap(const Offset(0.5, 0.5), 0);
   }
 }
 
-/// Dedicated Liquid Glass Action Button (port of `GlassButton`).
+/// Real GPU-Refracting Liquid Glass Action Button (port of `GlassButton`).
 class LiquidGlassButton extends StatelessWidget {
   const LiquidGlassButton({
     super.key,
@@ -477,10 +839,7 @@ class LiquidGlassButton extends StatelessWidget {
     final br = borderRadius ?? BorderRadius.circular(100);
     final isTinted = prominent && tint == null;
 
-    final fg = textColor ??
-        (isTinted
-            ? gc.onEmber
-            : (dark ? Colors.white : gc.text));
+    final fg = textColor ?? (isTinted ? gc.onEmber : (dark ? Colors.white : gc.text));
 
     final content = SizedBox(
       height: height,
@@ -526,10 +885,11 @@ class LiquidGlassButton extends StatelessWidget {
       child: _GlassPressable(
         onTap: onTap,
         scale: 0.965,
-        builder: (context, _, glowPos, glowAmount) => _buildGlassBody(
+        builder: (context, _, normPointer, glowAmount) => _buildGlassBody(
           context: context,
           child: content,
           shape: BoxShape.rectangle,
+          radius: 100,
           borderRadius: br,
           blur: _GlassTokens.frostSigma,
           surface: surface,
@@ -538,7 +898,7 @@ class LiquidGlassButton extends StatelessWidget {
           specular: true,
           meniscus: true,
           hairline: true,
-          glowPos: glowPos,
+          normPointer: normPointer,
           glowAmount: glowAmount,
         ),
       ),
@@ -546,7 +906,7 @@ class LiquidGlassButton extends StatelessWidget {
   }
 }
 
-/// Circular Liquid Glass Action Button (port of icon-only `GlassButton`).
+/// Real GPU-Refracting Circular Liquid Glass Action Button.
 class LiquidGlassCircleAction extends StatelessWidget {
   const LiquidGlassCircleAction({
     super.key,
@@ -572,13 +932,14 @@ class LiquidGlassCircleAction extends StatelessWidget {
     final btn = _GlassPressable(
       onTap: onTap,
       scale: 0.90,
-      builder: (context, _, glowPos, glowAmount) => SizedBox(
+      builder: (context, _, normPointer, glowAmount) => SizedBox(
         width: size,
         height: size,
         child: _buildGlassBody(
           context: context,
           child: Center(child: child),
           shape: BoxShape.circle,
+          radius: size * 0.5,
           borderRadius: BorderRadius.circular(size),
           blur: _GlassTokens.frostSigma,
           surface: surface,
@@ -587,7 +948,7 @@ class LiquidGlassCircleAction extends StatelessWidget {
           specular: true,
           meniscus: true,
           hairline: true,
-          glowPos: glowPos,
+          normPointer: normPointer,
           glowAmount: glowAmount,
         ),
       ),
@@ -596,7 +957,7 @@ class LiquidGlassCircleAction extends StatelessWidget {
   }
 }
 
-/// Liquid Glass Pill Chip (for Filter chips, Stat chips, See all, Edit profile, Note on this day).
+/// Real GPU-Refracting Liquid Glass Pill Chip.
 class LiquidGlassPill extends StatelessWidget {
   const LiquidGlassPill({
     super.key,
@@ -626,25 +987,25 @@ class LiquidGlassPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final gc = context.gc;
-    final dark = gc.bg.computeLuminance() < 0.5;
     final color = fg ?? (selected ? gc.onEmber : gc.text);
 
-    Widget buildBody(Offset? glowPos, double glowAmount) => SizedBox(
+    Widget buildBody(Offset normPointer, double glowAmount) => SizedBox(
           height: height,
           child: _buildGlassBody(
             context: context,
             shape: BoxShape.rectangle,
+            radius: 100,
             borderRadius: BorderRadius.circular(100),
             blur: 10,
             surface: LiquidGlassSurface.hybrid,
-            tint: tint ?? (selected ? gc.ember.withValues(alpha: dark ? 0.92 : 0.92) : null),
+            tint: tint ?? (selected ? gc.ember.withValues(alpha: 0.90) : null),
             tintedMaterial: selected && tint == null,
             specular: true,
             meniscus: true,
             hairline: true,
             alignment: Alignment.center,
             padding: EdgeInsets.symmetric(horizontal: hPad),
-            glowPos: glowPos,
+            normPointer: normPointer,
             glowAmount: glowAmount,
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -669,7 +1030,7 @@ class LiquidGlassPill extends StatelessWidget {
           ),
         );
 
-    if (onTap == null) return buildBody(null, 0);
+    if (onTap == null) return buildBody(const Offset(0.5, 0.5), 0);
     return Semantics(
       button: true,
       selected: selected,
@@ -678,13 +1039,13 @@ class LiquidGlassPill extends StatelessWidget {
         onTap: onTap,
         onLongPress: onLongPress,
         scale: 0.94,
-        builder: (context, _, glowPos, glowAmount) => buildBody(glowPos, glowAmount),
+        builder: (context, _, normPointer, glowAmount) => buildBody(normPointer, glowAmount),
       ),
     );
   }
 }
 
-/// Floating Liquid Glass Dock Container (for Settings docks, switchers).
+/// Floating Liquid Glass Dock Container.
 class LiquidGlassDock extends StatelessWidget {
   const LiquidGlassDock({
     super.key,
@@ -707,6 +1068,7 @@ class LiquidGlassDock extends StatelessWidget {
         context: context,
         child: Padding(padding: padding, child: child),
         shape: BoxShape.rectangle,
+        radius: 100,
         borderRadius: BorderRadius.circular(100),
         blur: _GlassTokens.frostSigma,
         surface: LiquidGlassSurface.hybrid,
@@ -720,11 +1082,8 @@ class LiquidGlassDock extends StatelessWidget {
   }
 }
 
-/// Authentic Flutter port of bilalgursen/liquid-glass `controls/Switch.tsx`!
-/// - iOS-proportioned track with crisp inner border
-/// - Resting white frosted pill knob (`#FFFFFF` -> `#E9EBEF`)
-/// - While toggling/sliding, the knob **swells like a clear refracting glass lens**
-///   with specular highlight rim and bouncy spring settle (omega=15, zeta=0.7).
+/// Authentic GPU-Refracting bilalgursen/liquid-glass Switch!
+/// Resting frosted white pill knob swells into a **clear refracting lens** while sliding!
 class LiquidGlassSwitch extends StatefulWidget {
   const LiquidGlassSwitch({
     super.key,
@@ -747,7 +1106,7 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 280),
+    duration: const Duration(milliseconds: 290),
     value: widget.on ? 1.0 : 0.0,
   );
 
@@ -775,9 +1134,8 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
     final dark = gc.bg.computeLuminance() < 0.5;
     final pad = widget.height * (4.5 / 60.0);
     final knobH = widget.height - pad * 2;
-    final knobW = widget.height * (81.0 / 60.0); // bilalgursen KNOB w:81 / h:60 ratio (clamped nicely)
-    final safeKnobW = math.min(knobW, widget.width * 0.60);
-    final travel = widget.width - safeKnobW - pad * 2;
+    final knobW = math.min(widget.height * (81.0 / 60.0), widget.width * 0.60);
+    final travel = widget.width - knobW - pad * 2;
 
     final trackOff = dark ? const Color(0xFF34353B) : const Color(0xFFC6C5C9);
     final trackOn = widget.accent ?? (dark ? Colors.white.withValues(alpha: 0.90) : gc.ember);
@@ -787,13 +1145,9 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
         animation: _ctrl,
         builder: (context, _) {
           final raw = _ctrl.value;
-          // Spring-like overshoot feel matching `PRESS`/`knobBounce: 0.3`
           final pos = const Cubic(0.22, 1.18, 0.36, 1.0).transform(raw).clamp(-0.04, 1.04);
-          // Travelling swell: peaks mid-flight when knob turns into a clear lens
           final mid = math.sin(raw * math.pi).clamp(0.0, 1.0);
-          final lensScale = 1.0 + 0.16 * mid;
-          final clearMix = mid * 0.65;
-
+          final lensScale = 1.0 + 0.24 * mid;
           final curTrack = Color.lerp(trackOff, trackOn, raw.clamp(0.0, 1.0))!;
           final left = pad + travel * pos;
 
@@ -804,7 +1158,6 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
               clipBehavior: Clip.none,
               alignment: Alignment.centerLeft,
               children: [
-                // 1. Track with subtle frosted inner bevel & hairline
                 Positioned.fill(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -812,17 +1165,10 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
                       borderRadius: BorderRadius.circular(100),
                       border: Border.all(
                         color: dark
-                            ? Colors.white.withValues(alpha: widget.on ? 0.32 : 0.14)
-                            : Colors.black.withValues(alpha: widget.on ? 0.08 : 0.10),
+                            ? Colors.white.withValues(alpha: widget.on ? 0.36 : 0.16)
+                            : Colors.black.withValues(alpha: 0.10),
                         width: 0.85,
                       ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: dark ? 0.35 : 0.08),
-                          blurRadius: 4,
-                          offset: const Offset(0, 1),
-                        ),
-                      ],
                     ),
                     child: DecoratedBox(
                       decoration: BoxDecoration(
@@ -831,9 +1177,9 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [
-                            Colors.black.withValues(alpha: dark ? 0.22 : 0.09),
+                            Colors.black.withValues(alpha: dark ? 0.26 : 0.10),
                             Colors.transparent,
-                            Colors.white.withValues(alpha: dark ? 0.08 : 0.22),
+                            Colors.white.withValues(alpha: dark ? 0.08 : 0.24),
                           ],
                           stops: const [0.0, 0.45, 1.0],
                         ),
@@ -842,42 +1188,42 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
                   ),
                 ),
 
-                // 2. Optical Frosted White Pill Knob (swells into clear refracting lens in motion!)
                 Positioned(
                   left: left,
                   child: Transform.scale(
                     scale: lensScale,
-                    child: Container(
-                      width: safeKnobW,
-                      height: knobH,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(100),
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.white.withValues(alpha: 1.0 - clearMix * 0.55),
-                            const Color(0xFFE9EBEF).withValues(alpha: 1.0 - clearMix * 0.65),
-                          ],
-                        ),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.65 + 0.30 * mid),
-                          width: 0.9,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: dark ? 0.34 : 0.16),
-                            blurRadius: 5 + 4 * mid,
-                            offset: Offset(0, 1.5 + 1.5 * mid),
-                          ),
-                          if (mid > 0.05)
-                            BoxShadow(
-                              color: Colors.white.withValues(alpha: 0.35 * mid),
-                              blurRadius: 6,
+                    child: mid > 0.08
+                        // REAL GPU REFRACTING LENS while sliding!
+                        ? LiquidGlassBox(
+                            width: knobW,
+                            height: knobH,
+                            radius: 100,
+                            surface: LiquidGlassSurface.liquid,
+                            tint: Colors.white.withValues(alpha: (1.0 - mid * 0.72).clamp(0.18, 1.0)),
+                          )
+                        : Container(
+                            width: knobW,
+                            height: knobH,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(100),
+                              gradient: const LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Colors.white, Color(0xFFE9EBEF)],
+                              ),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.80),
+                                width: 0.85,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: dark ? 0.34 : 0.18),
+                                  blurRadius: 5,
+                                  offset: const Offset(0, 1.5),
+                                ),
+                              ],
                             ),
-                        ],
-                      ),
-                    ),
+                          ),
                   ),
                 ),
               ],
@@ -889,13 +1235,9 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
   }
 }
 
-/// Custom painter rendering bilalgursen/liquid-glass optical rim:
-/// - Directional specular key shine (`HYBRID` 1.5x intensity)
-/// - Inner bevel shading band
-/// - Bottom warm caustic reflection
-/// - Subtle flanking dark hairline around the edge
-class _LiquidGlassRimPainter extends CustomPainter {
-  const _LiquidGlassRimPainter({
+/// Fallback rim painter used only when Impeller shader filters are unavailable.
+class _FallbackRimPainter extends CustomPainter {
+  const _FallbackRimPainter({
     required this.shape,
     required this.borderRadius,
     required this.dark,
@@ -921,69 +1263,41 @@ class _LiquidGlassRimPainter extends CustomPainter {
     final rimAlpha = (baseShine + glowAmount * 0.22).clamp(0.0, 0.92);
     final echoAlpha = (rimAlpha * 0.56).clamp(0.0, 0.65);
 
-    // 1. Subtle dark flanking hairline outside the specular rim (exact bilalgursen faceHairline look)
     if (hairline && !tinted) {
       final hairPaint = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.85
-        ..shader = ui.Gradient.linear(
-          const Offset(0, 0),
-          Offset(0, size.height),
-          [
-            Colors.black.withValues(alpha: dark ? 0.20 : _GlassTokens.lightHairlineCap * 0.28),
-            Colors.black.withValues(alpha: dark ? _GlassTokens.darkHairline * 0.45 : _GlassTokens.lightHairline * 0.34),
-            Colors.black.withValues(alpha: dark ? 0.32 : _GlassTokens.lightHairlineCap * 0.28),
-          ],
-          const [0.0, 0.5, 1.0],
-        );
+        ..color = Colors.black.withValues(alpha: dark ? _GlassTokens.darkHairline * 0.45 : _GlassTokens.lightHairline * 0.35);
       _stroke(canvas, rect, size, 0.42, hairPaint);
     }
 
-    // 2. Primary crisp directional specular rim (Key Light top-left + Echo Bounce bottom-right)
     final rimPaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = tinted ? 1.0 : 1.12
+      ..strokeWidth = 1.15
       ..shader = ui.Gradient.linear(
         Offset(size.width * 0.12, 0),
         Offset(size.width * 0.88, size.height),
         [
           Colors.white.withValues(alpha: rimAlpha),
-          Colors.white.withValues(alpha: rimAlpha * 0.36),
+          Colors.white.withValues(alpha: rimAlpha * 0.35),
           Colors.white.withValues(alpha: rimAlpha * 0.10),
           Colors.white.withValues(alpha: echoAlpha),
         ],
         const [0.0, 0.32, 0.68, 1.0],
       );
     _stroke(canvas, rect, size, 0.85, rimPaint);
-
-    // 3. Subtle warm bottom caustic edge glow (`vec3(1.0, 0.92, 0.86)` from engine.ts)
-    if (!tinted) {
-      final causticPaint = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
-        ..shader = ui.Gradient.linear(
-          Offset(size.width * 0.5, size.height * 0.55),
-          Offset(size.width * 0.5, size.height),
-          [
-            Colors.transparent,
-            const Color(0xFFFFEBDB).withValues(alpha: dark ? 0.11 : 0.22),
-          ],
-        );
-      _stroke(canvas, rect, size, 1.6, causticPaint);
-    }
   }
 
   void _stroke(Canvas canvas, Rect rect, Size size, double inset, Paint paint) {
     if (shape == BoxShape.circle) {
       canvas.drawCircle(rect.center, math.max(0.5, size.shortestSide / 2 - inset), paint);
     } else {
-      final rrect = borderRadius.toRRect(rect).deflate(inset);
-      canvas.drawRRect(rrect, paint);
+      canvas.drawRRect(borderRadius.toRRect(rect).deflate(inset), paint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _LiquidGlassRimPainter old) =>
+  bool shouldRepaint(covariant _FallbackRimPainter old) =>
       old.shape != shape ||
       old.borderRadius != borderRadius ||
       old.dark != dark ||
@@ -991,39 +1305,4 @@ class _LiquidGlassRimPainter extends CustomPainter {
       old.tinted != tinted ||
       old.hairline != hairline ||
       old.glowAmount != glowAmount;
-}
-
-/// Renders the engine.ts `LIGHT` + `GLOW` radial illumination directly from pointer down position.
-class _LiquidGlassGlowPainter extends CustomPainter {
-  const _LiquidGlassGlowPainter({
-    required this.center,
-    required this.amount,
-    required this.dark,
-  });
-
-  final Offset? center;
-  final double amount;
-  final bool dark;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final pos = center ?? size.center(Offset.zero);
-    final radius = math.max(size.width, size.height) * 0.85;
-    final paint = Paint()
-      ..shader = ui.Gradient.radial(
-        pos,
-        radius,
-        [
-          Colors.white.withValues(alpha: (dark ? 0.26 : 0.42) * amount),
-          Colors.white.withValues(alpha: (dark ? 0.08 : 0.14) * amount),
-          Colors.transparent,
-        ],
-        const [0.0, 0.48, 1.0],
-      );
-    canvas.drawRect(Offset.zero & size, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _LiquidGlassGlowPainter old) =>
-      old.center != center || old.amount != amount || old.dark != dark;
 }

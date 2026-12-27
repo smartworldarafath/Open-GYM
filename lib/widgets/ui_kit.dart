@@ -1303,24 +1303,31 @@ class _SegToggleState extends State<SegToggle> with SingleTickerProviderStateMix
                         top: 2 * (1 - squash),
                         bottom: 2 * (1 - squash),
                         child: RepaintBoundary(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: widget.glass
-                                  ? (dark ? Colors.white.withValues(alpha: 0.22) : Colors.white)
-                                  : gc.ember,
-                              borderRadius: BorderRadius.circular(100),
-                              border: widget.glass && !dark
-                                  ? Border.all(color: Colors.black.withValues(alpha: 0.04), width: 0.5)
-                                  : null,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: widget.glass ? 0.10 : 0.14),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 2),
+                          child: widget.glass && t > 0.02 && t < 0.98
+                              ? LiquidGlassBox(
+                                  radius: 100,
+                                  surface: LiquidGlassSurface.liquid,
+                                  floating: true,
+                                  child: const SizedBox.expand(),
+                                )
+                              : DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    color: widget.glass
+                                        ? (dark ? Colors.white.withValues(alpha: 0.22) : Colors.white)
+                                        : gc.ember,
+                                    borderRadius: BorderRadius.circular(100),
+                                    border: widget.glass && !dark
+                                        ? Border.all(color: Colors.black.withValues(alpha: 0.04), width: 0.5)
+                                        : null,
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withValues(alpha: widget.glass ? 0.10 : 0.14),
+                                        blurRadius: 8,
+                                        offset: const Offset(0, 2),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ],
-                            ),
-                          ),
                         ),
                       ),
                       Row(

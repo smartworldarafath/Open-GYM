@@ -70,6 +70,7 @@ flutter:
   shaders:
     - assets/shaders/medal3d.frag
     - assets/shaders/edge_fade.frag
+    - assets/shaders/liquid_glass.frag
 
   fonts:
     - family: Nunito
