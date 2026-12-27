@@ -259,12 +259,14 @@ class _GlassDialogRoute<T> extends DialogRoute<T> with _GlassCount<T> {
 final ValueNotifier<double?> edgeBlurRaster = ValueNotifier(null);
 
 class EdgeBlur extends StatefulWidget {
-  const EdgeBlur({super.key, required this.height, this.top = true, this.sigma = 16, this.shade = 1});
+  const EdgeBlur({super.key, required this.height, this.top = true, this.sigma = 16, this.shade = 1, this.hold = 0});
 
   final double height;
   final bool top;
   final double sigma;
   final double shade;
+  /// Fraction of [height] (0..0.75) that holds strong scrim/blur before feathering out.
+  final double hold;
 
   @override
   State<EdgeBlur> createState() => _EdgeBlurState();
@@ -308,7 +310,8 @@ class _EdgeBlurState extends State<EdgeBlur> {
   }
 
   List<ui.ImageFilter> _layers(ui.FragmentProgram program, double dpr) {
-    final key = (widget.height, widget.top, widget.sigma, dpr, fineEffects);
+    final h = widget.hold.clamp(0.0, 0.75);
+    final key = (widget.height, widget.top, widget.sigma, dpr, fineEffects, h);
     if (_filters != null && _filtersFor == key) return _filters!;
     _dropShaders();
     ui.ImageFilter layer(double sigma, double from, double to) {
@@ -326,8 +329,8 @@ class _EdgeBlurState extends State<EdgeBlur> {
 
     _filtersFor = key;
     return _filters = fineEffects
-        ? [layer(widget.sigma * 0.35, 0.2, 1), layer(widget.sigma, 0.08, 0.66)]
-        : [layer(widget.sigma * 0.8, 0.06, 0.82)];
+        ? [layer(widget.sigma * 0.35, math.max(0.2, h), 1), layer(widget.sigma, math.max(0.08, h * 0.9), math.max(0.66, h + 0.25).clamp(0.0, 1.0))]
+        : [layer(widget.sigma * 0.8, math.max(0.06, h), math.max(0.82, h + 0.28).clamp(0.0, 1.0))];
   }
 
   @override
@@ -355,9 +358,21 @@ class _EdgeBlurState extends State<EdgeBlur> {
                     begin: widget.top ? Alignment.topCenter : Alignment.bottomCenter,
                     end: widget.top ? Alignment.bottomCenter : Alignment.topCenter,
                     colors: [
-                      for (final a in const [0.82, 0.62, 0.38, 0.17, 0.05, 0.0]) gc.bg.withValues(alpha: a * widget.shade),
+                      for (final a in widget.hold > 0
+                          ? const [0.96, 0.92, 0.72, 0.42, 0.14, 0.0]
+                          : const [0.82, 0.62, 0.38, 0.17, 0.05, 0.0])
+                        gc.bg.withValues(alpha: (a * widget.shade).clamp(0.0, 1.0)),
                     ],
-                    stops: const [0, 0.2, 0.42, 0.64, 0.84, 1],
+                    stops: widget.hold > 0
+                        ? [
+                            0,
+                            widget.hold.clamp(0.0, 0.75),
+                            widget.hold.clamp(0.0, 0.75) + (1 - widget.hold.clamp(0.0, 0.75)) * 0.30,
+                            widget.hold.clamp(0.0, 0.75) + (1 - widget.hold.clamp(0.0, 0.75)) * 0.56,
+                            widget.hold.clamp(0.0, 0.75) + (1 - widget.hold.clamp(0.0, 0.75)) * 0.80,
+                            1,
+                          ]
+                        : const [0, 0.2, 0.42, 0.64, 0.84, 1],
                   ),
                 ),
               ),

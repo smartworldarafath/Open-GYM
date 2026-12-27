@@ -564,9 +564,14 @@ class _GlassPressableState extends State<_GlassPressable> with SingleTickerProvi
     if (!_pressed || _downGlobal == null) return;
     _updateNorm(e.localPosition);
     final d = e.position - _downGlobal!;
-    final pullX = (d.dx * 0.14).clamp(-9.0, 9.0);
-    final pullY = (d.dy * 0.14).clamp(-7.0, 7.0);
-    if ((pullX - _pull.dx).abs() > 0.35 || (pullY - _pull.dy).abs() > 0.35) {
+    // Release press cleanly if user starts scrolling instead of fighting ScrollView!
+    if (d.distance > 12.0) {
+      _up();
+      return;
+    }
+    final pullX = (d.dx * 0.08).clamp(-1.8, 1.8);
+    final pullY = (d.dy * 0.08).clamp(-1.8, 1.8);
+    if ((pullX - _pull.dx).abs() > 0.25 || (pullY - _pull.dy).abs() > 0.25) {
       setState(() => _pull = Offset(pullX, pullY));
     }
   }
@@ -724,7 +729,26 @@ Widget _buildGlassBody({
           ),
         ),
 
-      // 3. Content Layer
+      // 3. Crisp locked outer hairline rim (always geometrically aligned to ClipRRect/ClipOval — zero dark line seam!)
+      if (hairline && !effectiveTinted)
+        Positioned.fill(
+          child: IgnorePointer(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                shape: shape,
+                borderRadius: shape == BoxShape.circle ? null : borderRadius,
+                border: Border.all(
+                  color: dark
+                      ? Colors.white.withValues(alpha: 0.18)
+                      : Colors.black.withValues(alpha: 0.08),
+                  width: 0.75,
+                ),
+              ),
+            ),
+          ),
+        ),
+
+      // 4. Content Layer
       if (child != null)
         alignment != null || padding != null
             ? Container(
@@ -756,15 +780,14 @@ Widget _buildGlassBody({
           ),
         ];
 
-  return RepaintBoundary(
-    child: DecoratedBox(
-      decoration: BoxDecoration(
-        shape: shape,
-        borderRadius: shape == BoxShape.circle ? null : borderRadius,
-        boxShadow: shadow,
-      ),
-      child: clipped,
+  // No RepaintBoundary here: Impeller BackdropFilter inside RepaintBoundary samples empty alpha (0,0,0,0) on fade/scroll!
+  return DecoratedBox(
+    decoration: BoxDecoration(
+      shape: shape,
+      borderRadius: shape == BoxShape.circle ? null : borderRadius,
+      boxShadow: shadow,
     ),
+    child: clipped,
   );
 }
 
@@ -1257,15 +1280,34 @@ class _LiquidGlassSwitchState extends State<LiquidGlassSwitch>
                   left: left,
                   child: Transform.scale(
                     scale: lensScale,
-                    child: mid > 0.08
-                        // REAL GPU CLEAR REFRACTING LENS while sliding!
-                        ? LiquidGlassBox(
+                    child: mid > 0.06
+                        // Crystal translucent glass lens knob while sliding (never turns black inside RepaintBoundary!)
+                        ? Container(
                             width: knobW,
                             height: knobH,
-                            radius: 100,
-                            surface: LiquidGlassSurface.clear,
-                            floating: true,
-                            tint: Colors.white.withValues(alpha: (1.0 - mid * 0.85).clamp(0.08, 0.95)),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(100),
+                              gradient: LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  Colors.white.withValues(alpha: (0.92 - mid * 0.42).clamp(0.42, 0.92)),
+                                  Colors.white.withValues(alpha: (0.72 - mid * 0.46).clamp(0.22, 0.72)),
+                                  Colors.white.withValues(alpha: (0.88 - mid * 0.36).clamp(0.46, 0.88)),
+                                ],
+                              ),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.92),
+                                width: 1.15,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: dark ? 0.30 : 0.16),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
                           )
                         : Container(
                             width: knobW,

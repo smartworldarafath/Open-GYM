@@ -44,8 +44,18 @@ vec2 toUv(vec2 uv) {
   return uv;
 }
 
+vec3 themeFallback() {
+  return uDark > 0.5 ? vec3(0.11, 0.11, 0.13) : vec3(0.96, 0.95, 0.935);
+}
+
+// Alpha-safe backdrop read: NEVER lets transparent (0,0,0,0) saveLayer/Opacity/PageRoute
+// pixels leak pure black into buttons or switches!
 vec3 sampleBg(vec2 uv) {
-  return texture(uTexture, toUv(uv)).rgb;
+  vec4 s = texture(uTexture, toUv(uv));
+  vec3 fb = themeFallback();
+  if (s.a < 0.04) return fb;
+  vec3 rgb = clamp(s.rgb / max(s.a, 0.04), 0.0, 1.0);
+  return mix(fb, rgb, smoothstep(0.04, 0.72, s.a));
 }
 
 // Smooth capsule / rounded rectangle SDF matching bilalgursen/liquid-glass
@@ -75,7 +85,7 @@ float luma(vec3 c) {
   return dot(c, vec3(0.2126, 0.7152, 0.0722));
 }
 
-// Fast 8-tap golden-angle disk blur (no per-tap pow — 3x faster at 120Hz/144Hz!)
+// Fast 8-tap golden-angle disk blur (smooth & fast at 120Hz/144Hz)
 vec3 fastBlur(vec2 uv, vec2 radiusUv) {
   vec3 sum = sampleBg(uv) * 1.35;
   float total = 1.35;
@@ -93,6 +103,7 @@ vec3 fastBlur(vec2 uv, vec2 radiusUv) {
 void main() {
   vec2 texSize = max(uTexSize, vec2(1.0));
   vec2 fragPx = FlutterFragCoord().xy;
+  vec2 uv = fragPx / texSize;
 
   // Support both full-screen backdrop snapshots (Impeller Vulkan default)
   // and tightly clipped widget-local snapshots.
@@ -102,15 +113,13 @@ void main() {
   vec2 halfSize = boxSize * 0.5;
   vec2 centerPx = boxOrigin + halfSize;
   vec2 local = fragPx - centerPx;
-  vec2 uv = fragPx / texSize;
 
   float halfMin = max(min(halfSize.x, halfSize.y), 1.0);
   float dpr = max(uDpr, 1.0);
 
+  // Never paint an opaque dark hairline outside the SDF (outer rim lives cleanly on Flutter's BoxDecoration!)
   float dist = roundRectSdf(local, halfSize, uRadius);
-  float cover = faceCover(dist, 0.9 * dpr);
-
-  if (cover <= 0.001) {
+  if (dist > 1.2 * dpr) {
     fragColor = texture(uTexture, toUv(uv));
     return;
   }
@@ -124,18 +133,18 @@ void main() {
   vec2 n = normalize(vec2(dx, dy) + vec2(1e-6, 0.0));
 
   float within = max(-dist, 0.0);
-  float distCss = dist / dpr;
   float withinCss = within / dpr;
   float halfMinCss = halfMin / dpr;
+  float distCss = dist / dpr;
 
   // 1. REAL Snell's-law Bezel Refraction (`bezel` + `meniscusProfile` from engine.ts)
   float bezelBand = min(halfMin * 0.72, 20.0 * dpr);
   float prof = meniscusProfile(within, bezelBand);
-  float pullPx = min(halfMin * 0.46, 18.0 * dpr) * prof * uRefract;
+  float pullPx = min(halfMin * 0.44, 17.0 * dpr) * prof * uRefract;
 
   // Subtle convex dome lens magnification toward center
   float dome = 1.0 - smoothstep(0.0, halfMin, within);
-  vec2 magUv = (local / texSize) * (-0.036 * dome * uRefract);
+  vec2 magUv = (local / texSize) * (-0.032 * dome * uRefract);
   vec2 refrUv = uv - (n * pullPx) / texSize + magUv;
 
   // 2. FAST Spectral Chromatic Dispersion (5-tap crystal / 8-tap frosted)
@@ -148,7 +157,7 @@ void main() {
     if (uSplit > 0.01 && prof > 0.03) {
       float rCh = sampleBg(refrUv + spreadUv * 0.85).r;
       float bCh = sampleBg(refrUv - spreadUv * 0.85).b;
-      glass = mix(centerBlur, vec3(rCh, centerBlur.g, bCh), clamp(prof * 0.85, 0.0, 0.75));
+      glass = mix(centerBlur, vec3(rCh, centerBlur.g, bCh), clamp(prof * 0.80, 0.0, 0.70));
     } else {
       glass = centerBlur;
     }
@@ -170,21 +179,21 @@ void main() {
 
   // 3. bilalgursen/liquid-glass Rec.709 optical tone & vibrancy (rock-solid light & dark!)
   float lum = luma(glass);
-  float satBoost = mix(1.16, 1.26, uDark);
+  float satBoost = mix(1.14, 1.24, uDark);
   float most = max(max(glass.r, glass.g), glass.b);
   float chroma = most - min(min(glass.r, glass.g), glass.b);
   float sat = satBoost * (1.0 - 0.38 * smoothstep(0.12, 0.72, chroma));
   glass = clamp(vec3(lum) + (glass - vec3(lum)) * sat, 0.0, 1.0);
 
   if (uDark > 0.5) {
-    float lift = 0.030 + 0.048 * uFrost;
-    glass = clamp(vec3(lift) + glass * (0.94 - 0.14 * uFrost), 0.0, 1.0);
-    glass = mix(glass, vec3(0.92, 0.95, 1.0), 0.028 + 0.040 * prof);
+    float lift = 0.035 + 0.045 * uFrost;
+    glass = clamp(vec3(lift) + glass * (0.93 - 0.14 * uFrost), 0.0, 1.0);
+    glass = mix(glass, vec3(0.92, 0.95, 1.0), 0.030 + 0.038 * prof);
   } else {
-    // Airy crystal light glass (never muddy or dark!)
-    float lift = 0.28 + 0.16 * uFrost;
-    glass = clamp(vec3(lift) + glass * (0.72 - 0.16 * uFrost), 0.0, 1.0);
-    glass = mix(glass, vec3(1.0), 0.10 + 0.08 * prof);
+    // Airy crystal light glass — never muddy or black even over dark edges!
+    float lift = 0.38 + 0.16 * uFrost;
+    glass = clamp(vec3(lift) + glass * (0.62 - 0.16 * uFrost), 0.0, 1.0);
+    glass = mix(glass, vec3(1.0), 0.14 + 0.08 * prof);
   }
 
   // Explicit tint (prominent colored accents, badges, frosted panels)
@@ -198,7 +207,7 @@ void main() {
   // 4. Delicate Inner 3D Bevel Shading
   float bevelShade = smoothstep(0.0, 5.5, withinCss) * (1.0 - smoothstep(5.5, 15.0, withinCss));
   float flank = 1.0 - abs(n.y);
-  glass *= 1.0 - mix(0.032, 0.052, uDark) * bevelShade * (0.6 + 0.4 * flank) * (1.0 - uTinted * 0.65);
+  glass *= 1.0 - mix(0.025, 0.048, uDark) * bevelShade * (0.6 + 0.4 * flank) * (1.0 - uTinted * 0.65);
 
   // 5. Silky Directional Specular Key + Echo Rim Light (follows pointer when pressed!)
   vec2 keyDir = normalize(vec2(-0.52, -0.85));
@@ -213,37 +222,31 @@ void main() {
 
   float sheenBand = max(1.0 - withinCss / max(min(6.5, halfMinCss * 0.45), 1.0), 0.0);
   float topSheen = max(-n.y, 0.0) * max(1.0 - withinCss / max(halfMinCss * 0.65, 1.0), 0.0);
-  float rimGlow = (rimTerm * 0.28 * sheenBand + topSheen * mix(0.24, 0.12, uDark)) * (1.0 - uTinted * 0.35);
+  float rimGlow = (rimTerm * 0.26 * sheenBand + topSheen * mix(0.24, 0.12, uDark)) * (1.0 - uTinted * 0.35);
   glass += (vec3(1.0) - glass) * rimGlow;
 
-  // Razor-fine 1.05px optical specular rim
-  float edgeLine = faceLine(-distCss, 1.05, 0.85) / max(cover, 1e-4);
-  float baseRim = mix(0.56, 0.60, uDark);
-  float rimBoost = rimTerm * 0.94 + 0.08 + uGlow * 0.42;
+  // Razor-fine 1.0px inner specular glint (zero dark seam!)
+  float edgeLine = faceLine(-distCss, 1.0, 0.85);
+  float baseRim = mix(0.55, 0.58, uDark);
+  float rimBoost = rimTerm * 0.90 + 0.08 + uGlow * 0.38;
   glass = min(glass + vec3(1.0) * edgeLine * baseRim * rimBoost, vec3(1.0));
 
   // Fine inner refracted glass thread (~2px inside edge)
-  float innerRim = faceLine(-(distCss + 2.0), 0.72, 0.85) / max(cover, 1e-4);
+  float innerRim = faceLine(-(distCss + 2.0), 0.7, 0.85);
   glass = min(glass + vec3(0.95, 0.98, 1.0) * innerRim * rimTerm * mix(0.18, 0.22, uDark), vec3(1.0));
 
   // 6. Subtle Warm Bottom Caustic (exact engine.ts `vec3(1.0, 0.92, 0.86)`)
   float down = clamp(n.y, 0.0, 1.0);
   float causticBand = smoothstep(0.0, 2.5, withinCss) * (1.0 - smoothstep(2.5, 9.5, withinCss));
-  glass += vec3(1.0, 0.92, 0.86) * causticBand * down * mix(0.16, 0.13, uDark) * (1.0 - uTinted * 0.55);
+  glass += vec3(1.0, 0.92, 0.86) * causticBand * down * mix(0.14, 0.12, uDark) * (1.0 - uTinted * 0.55);
 
-  // 7. Outer Flanking Hairline (subtle crisp separation on both dark & light!)
-  float hair = faceLine(distCss, 0.80, 0.85);
-  float hairAlpha = hair * mix(0.14, 0.34, flank) * mix(0.85, 1.0, uDark) * (1.0 - uTinted * 0.55);
-
-  // 8. Interactive Pointer-Originated Press GLOW + LIGHT (`engine.ts`)
+  // 7. Interactive Pointer-Originated Press GLOW + LIGHT (`engine.ts`)
   if (uGlow > 0.005) {
     vec2 ptrPx = boxOrigin + uPointer * boxSize;
     float dPtr = length(fragPx - ptrPx) / max(max(boxSize.x, boxSize.y) * 0.68, 1.0);
     float glowField = uGlow * exp(-dPtr * dPtr * 2.2);
-    glass = mix(glass, vec3(1.0), clamp(glowField * mix(0.26, 0.34, uDark), 0.0, 0.48));
+    glass = mix(glass, vec3(1.0), clamp(glowField * mix(0.24, 0.32, uDark), 0.0, 0.45));
   }
 
-  vec3 bg = sampleBg(uv);
-  vec3 under = mix(bg, vec3(0.0), clamp(hairAlpha, 0.0, 0.75));
-  fragColor = vec4(mix(under, clamp(glass, 0.0, 1.0), cover), 1.0);
+  fragColor = vec4(clamp(glass, 0.0, 1.0), 1.0);
 }

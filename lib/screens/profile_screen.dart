@@ -827,7 +827,7 @@ class _ProfileHeader extends SliverPersistentHeaderDelegate {
             right: 0,
             top: 0,
             child: IgnorePointer(
-              child: Opacity(opacity: bar, child: EdgeBlur(height: top + 64, sigma: 14)),
+              child: Opacity(opacity: bar, child: EdgeBlur(height: top + _bar + 28, sigma: 16, shade: 1.0, hold: 0.62)),
             ),
           ),
         Positioned(
@@ -836,9 +836,9 @@ class _ProfileHeader extends SliverPersistentHeaderDelegate {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              _round(PhosphorIconsRegular.shareNetwork, () => showShareSheet(context)),
+              _round(PhosphorIconsRegular.shareNetwork, () => showShareSheet(context), bar),
               const SizedBox(width: 8),
-              _round(PhosphorIconsRegular.gearSix, fit.goPreferences),
+              _round(PhosphorIconsRegular.gearSix, fit.goPreferences, bar),
             ],
           ),
         ),
@@ -870,14 +870,15 @@ class _ProfileHeader extends SliverPersistentHeaderDelegate {
             child: const ProfileAvatar(size: _avatar, hat: true),
           ),
         ),
-        Positioned(
-          right: 20,
-          top: avatarTop + _avatar - 36,
-          child: Opacity(
-            opacity: fade,
-            child: IgnorePointer(ignoring: fade < 0.5, child: _editPill()),
+        if (fade > 0.02)
+          Positioned(
+            right: 20,
+            top: avatarTop + _avatar - 36,
+            child: Opacity(
+              opacity: fade,
+              child: IgnorePointer(ignoring: fade < 0.5, child: _editPill()),
+            ),
           ),
-        ),
         Positioned(
           left: 20,
           right: 20,
@@ -900,12 +901,15 @@ class _ProfileHeader extends SliverPersistentHeaderDelegate {
     );
   }
 
-  Widget _round(IconData icon, VoidCallback onTap) {
+  Widget _round(IconData icon, VoidCallback onTap, double bar) {
+    final isDark = gc.bg.computeLuminance() < 0.5;
+    final scrimAlpha = (0.28 * (1 - bar)).clamp(0.0, 0.28);
+    final iconColor = isDark ? Colors.white : Color.lerp(Colors.white, gc.text, bar)!;
     return LiquidGlassCircleAction(
       size: 38,
-      tint: Colors.black.withValues(alpha: 0.28),
+      tint: scrimAlpha > 0.01 ? Colors.black.withValues(alpha: scrimAlpha) : null,
       onTap: onTap,
-      child: Icon(icon, size: 18, color: Colors.white),
+      child: Icon(icon, size: 18, color: iconColor),
     );
   }
 

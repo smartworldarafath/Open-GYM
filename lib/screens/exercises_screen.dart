@@ -167,7 +167,7 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
   }
 
   Widget _header(BuildContext context, GymColors gc, int count, double pad, double searchTop, double chipsTop) {
-    final blur = EdgeBlur(height: pad + 70, sigma: 14);
+    final blur = EdgeBlur(height: pad + 96, sigma: 16, shade: 1.0, hold: 0.62);
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth;
       return AnimatedBuilder(
@@ -186,21 +186,22 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
             clipBehavior: Clip.none,
             children: [
               if (p > 0.001) IgnorePointer(child: Opacity(opacity: p, child: blur)),
-              Positioned(
-                left: 0,
-                right: 0,
-                top: chipsTop - y.clamp(0.0, chipsTop),
-                child: IgnorePointer(
-                  ignoring: p > 0.3,
-                  child: Opacity(
-                    opacity: (1 - p * 1.6).clamp(0.0, 1.0),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 20),
-                      child: _quickChips(context, gc),
+              if (p < 0.62)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: chipsTop - y.clamp(0.0, chipsTop),
+                  child: IgnorePointer(
+                    ignoring: p > 0.3,
+                    child: Opacity(
+                      opacity: (1 - p * 1.6).clamp(0.0, 1.0),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        child: _quickChips(context, gc),
+                      ),
                     ),
                   ),
                 ),
-              ),
               Positioned(
                 left: 20,
                 right: 20 + _btn + 12 + (_btn + 8) * 2 * p,
@@ -278,7 +279,11 @@ class _ExercisesScreenState extends State<ExercisesScreen> {
                     color: gc.bgRaised,
                     foregroundDecoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(searchH / 2),
-                      border: Border.all(color: gc.border.withValues(alpha: gc.border.a * p)),
+                      border: Border.all(
+                        color: (gc.bg.computeLuminance() < 0.5 ? Colors.white : Colors.black)
+                            .withValues(alpha: (gc.bg.computeLuminance() < 0.5 ? 0.18 : 0.08) * p),
+                        width: 0.75,
+                      ),
                     ),
                     child: Stack(children: [
                       IgnorePointer(

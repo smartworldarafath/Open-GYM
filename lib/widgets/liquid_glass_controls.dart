@@ -240,17 +240,36 @@ class _LiquidGlassSliderState extends State<LiquidGlassSlider> with SingleTicker
                           ),
                         ),
                       ),
-                      // Thumb: resting white pill morphs into CLEAR GPU-refracting lens while held!
+                      // Thumb: resting white pill morphs into crystal translucent glass lens while held!
                       Positioned(
                         left: cx - curW * 0.5,
                         child: pc > 0.06
-                            ? LiquidGlassBox(
+                            ? Container(
                                 width: curW,
                                 height: curH,
-                                radius: 999,
-                                surface: LiquidGlassSurface.clear,
-                                tint: Colors.white.withValues(alpha: (1.0 - pc * 0.88).clamp(0.06, 0.92)),
-                                floating: true,
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Colors.white.withValues(alpha: (0.94 - pc * 0.44).clamp(0.42, 0.94)),
+                                      Colors.white.withValues(alpha: (0.72 - pc * 0.44).clamp(0.24, 0.72)),
+                                      Colors.white.withValues(alpha: (0.90 - pc * 0.36).clamp(0.46, 0.90)),
+                                    ],
+                                  ),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.92),
+                                    width: 1.15,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: dark ? 0.34 : 0.18),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
                               )
                             : Container(
                                 width: curW,
